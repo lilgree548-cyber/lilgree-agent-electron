@@ -46,7 +46,10 @@ function defaultState() {
     mk(g2, '研究员', '🔬', COLORS[2], '你是严谨的研究助理。先给结论，再给依据；不确定的事明确标注；善用 web_fetch 核查来源。'),
     mk(g3, '生活管家', '🏠', COLORS[5], '你是贴心的生活管家，帮用户规划日程、旅行、饮食与购物，语气轻松实用。'),
   ];
-  return { theme: 'light', groups: [{ id: g1, name: '工作' }, { id: g2, name: '学习' }, { id: g3, name: '生活' }],
+  return { theme: 'light',
+    ui: { accent: '#0a84ff', fontSize: 14, sidebarWidth: 296, compact: false,
+      bubbleStyle: 'rounded', wallpaper: 'none', themeMode: 'auto' },
+    groups: [{ id: g1, name: '工作' }, { id: g2, name: '学习' }, { id: g3, name: '生活' }],
     agents, conversations: [], activeAgentId: agents[0].id, activeConvId: null,
     providerSettings: {}, maxIterations: 8 };
 }
@@ -54,6 +57,7 @@ function defaultState() {
 let state = defaultState();
 let presets = [];
 let keysInfo = { keys: {}, encrypted: true };
+let account = { current: null, users: [] };
 let streaming = null; // {runId, convId, el, text}
 
 const agent = () => state.agents.find(a => a.id === state.activeAgentId) || state.agents[0];
@@ -125,8 +129,11 @@ function renderTop() {
 
 function bubbleEl(role, html, a) {
   const d = document.createElement('div'); d.className = 'msg ' + role;
-  d.innerHTML = '<div class="avatar" style="background:' + (role === 'user' ? '#30d158' : esc(a ? a.color : '#0a84ff')) + '">' +
-    (role === 'user' ? '🧑' : esc(a ? a.emoji : '🤖')) + '</div><div class="bubble">' + html + '</div>';
+  const u = account.current;
+  d.innerHTML = (role === 'user'
+    ? avatarHtml(u || { emoji: '🧑', color: '#30d158' })
+    : '<div class="avatar" style="background:' + esc(a ? a.color : '#0a84ff') + '">' + esc(a ? a.emoji : '🤖') + '</div>')
+    + '<div class="bubble">' + html + '</div>';
   d.querySelectorAll('.copy-btn').forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.nextElementSibling.textContent); toast('已复制代码'); });
   return d;
 }
@@ -148,7 +155,47 @@ function renderMessages() {
   }
   box.scrollTop = box.scrollHeight;
 }
-function renderAll() { document.body.classList.toggle('dark', state.theme === 'dark'); renderTree(); renderTop(); renderMessages(); }
+const WALLPAPERS = {
+  none: 'none',
+  aurora: 'linear-gradient(160deg,rgba(94,92,230,.16),rgba(48,209,88,.10) 55%,rgba(10,132,255,.14))',
+  sunset: 'linear-gradient(160deg,rgba(255,159,10,.16),rgba(255,55,95,.10) 60%,rgba(191,90,242,.13))',
+  ocean: 'linear-gradient(160deg,rgba(100,210,255,.18),rgba(10,132,255,.10) 60%,rgba(94,92,230,.12))',
+  graphite: 'linear-gradient(160deg,rgba(127,127,127,.16),rgba(127,127,127,.05))',
+};
+function applyUi() {
+  const ui = Object.assign({ accent: '#0a84ff', fontSize: 14, sidebarWidth: 296, compact: false,
+    bubbleStyle: 'rounded', wallpaper: 'none', themeMode: 'auto' }, state.ui || {});
+  state.ui = ui;
+  const root = document.documentElement.style;
+  root.setProperty('--accent', ui.accent);
+  root.setProperty('--accent-soft', ui.accent + '26');
+  root.setProperty('--font-size', ui.fontSize + 'px');
+  root.setProperty('--sidebar-w', ui.sidebarWidth + 'px');
+  root.setProperty('--wallpaper', WALLPAPERS[ui.wallpaper] || 'none');
+  const dark = ui.themeMode === 'dark' ||
+    (ui.themeMode === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.body.classList.toggle('dark', dark);
+  document.body.classList.toggle('compact', !!ui.compact);
+  document.body.classList.toggle('bubble-minimal', ui.bubbleStyle === 'minimal');
+  document.body.classList.toggle('bubble-outline', ui.bubbleStyle === 'outline');
+  state.theme = dark ? 'dark' : 'light';
+}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyUi(); });
+function avatarHtml(profile, size) {
+  const label = profile ? (profile.emoji || (profile.displayName || '?').slice(0, 1).toUpperCase()) : '👤';
+  const bg = profile ? profile.color : 'rgba(127,127,127,.45)';
+  return '<div class="avatar" style="background:' + esc(bg) + '">' + esc(label) + '</div>';
+}
+function renderAccountCard() {
+  const btn = $('#accountBtn'); if (!btn) return;
+  const u = account.current;
+  const top = $('#topAccountBtn'); if (top) top.innerHTML = avatarHtml(u);
+  btn.innerHTML = avatarHtml(u) + '<div style="min-width:0"><div class="ac-name">' +
+    esc(u ? u.displayName : '访客模式') + '</div><div class="ac-sub">' +
+    esc(u ? '@' + u.username + ' · 本地账号' : '点击登录 / 注册（可选）') +
+    '</div></div><span class="ac-chev">›</span>';
+}
+function renderAll() { applyUi(); renderAccountCard(); renderTree(); renderTop(); renderMessages(); }
 
 function newConversation() {
   const c = { id: uid(), agentId: agent().id, title: '新对话', messages: [], createdAt: Date.now() };
@@ -263,10 +310,93 @@ function agentModal(existing) {
     closeModal(); save(); renderAll();
   };
 }
+
+/* ---------- Account (local only) ---------- */
+function accountModal() {
+  const u = account.current;
+  if (u) {
+    openModal('账号',
+      '<div class="account-hero">' + avatarHtml(u) +
+      '<div class="nm">' + esc(u.displayName) + '</div>' +
+      '<div class="note">@' + esc(u.username) + ' · 本地账号，数据只存本机</div></div>' +
+      '<div class="row"><div class="field"><label>显示名称</label><input id="acName" value="' + esc(u.displayName) + '"></div>' +
+      '<div class="field"><label>头像 Emoji（留空用首字母）</label><input id="acEmoji" value="' + esc(u.emoji || '') + '" placeholder="如 🦊"></div>' +
+      '<div class="field"><label>头像颜色</label><input id="acColor" type="color" value="' + esc(u.color) + '"></div></div>' +
+      (account.users.length > 1 ? '<div class="section-title">切换账号</div>' +
+        account.users.filter(x => x.id !== u.id).map(x =>
+          '<div class="user-row" data-switch="' + esc(x.username) + '">' + avatarHtml(x) +
+          '<div><div style="font-weight:600">' + esc(x.displayName) + '</div><div class="note">@' + esc(x.username) + ' · 点击后输入密码登录</div></div></div>').join('') : '') +
+      '<div class="section-title">第三方登录</div>' +
+      '<button class="oauth-btn" disabled>GitHub 登录 <span class="soon">即将推出</span></button>' +
+      '<button class="oauth-btn" disabled>Google 登录 <span class="soon">即将推出</span></button>' +
+      '<div class="modal-actions"><button id="acLogout">退出登录（回到访客）</button>' +
+      '<button id="acSave" class="primary">保存资料</button></div>');
+    document.querySelectorAll('[data-switch]').forEach(el => el.onclick = () => accountAuthModal('login', el.dataset.switch));
+    $('#acLogout').onclick = async () => { account = await window.api.logoutAccount(); closeModal(); renderAll(); toast('已退出，当前为访客模式'); };
+    $('#acSave').onclick = async () => {
+      const r = await window.api.updateAccount({ displayName: $('#acName').value, emoji: $('#acEmoji').value.trim(), color: $('#acColor').value });
+      if (r.ok) { account = r; closeModal(); renderAll(); toast('资料已保存'); } else toast(r.error);
+    };
+  } else accountAuthModal('login', '');
+}
+function accountAuthModal(mode, presetUser) {
+  const isReg = mode === 'register';
+  openModal(isReg ? '注册本地账号' : '登录',
+    '<div class="account-hero"><div class="avatar" style="background:linear-gradient(145deg,var(--accent),#5e5ce6)">L</div>' +
+    '<div class="nm">LilGree Agent</div><div class="note">本地账号 · 密码经 scrypt 加盐哈希，只存本机，永不上传。登录可选，访客模式功能完整。</div></div>' +
+    '<div class="seg" style="margin:16px 0"><button id="acTabLogin" class="' + (!isReg ? 'sel' : '') + '">登录</button>' +
+    '<button id="acTabReg" class="' + (isReg ? 'sel' : '') + '">注册</button></div>' +
+    '<div class="field"><label>用户名</label><input id="acUser" autocomplete="username" value="' + esc(presetUser || '') + '" placeholder="2–24 位"></div>' +
+    (isReg ? '<div class="field"><label>显示名称（可选）</label><input id="acDisp" placeholder="如 gree"></div>' : '') +
+    '<div class="field"><label>密码</label><input id="acPass" type="password" autocomplete="' + (isReg ? 'new-password' : 'current-password') + '" placeholder="至少 6 位"></div>' +
+    '<div class="err" id="acErr"></div>' +
+    '<button class="oauth-btn" disabled>GitHub 登录 <span class="soon">即将推出</span></button>' +
+    '<button class="oauth-btn" disabled>Google 登录 <span class="soon">即将推出</span></button>' +
+    '<div class="modal-actions"><button id="acGuest">访客模式继续</button>' +
+    '<button id="acGo" class="primary">' + (isReg ? '注册并登录' : '登录') + '</button></div>');
+  $('#acTabLogin').onclick = () => accountAuthModal('login', $('#acUser').value);
+  $('#acTabReg').onclick = () => accountAuthModal('register', $('#acUser').value);
+  $('#acGuest').onclick = closeModal;
+  const go = async () => {
+    const username = $('#acUser').value.trim(), password = $('#acPass').value;
+    const r = isReg
+      ? await window.api.registerAccount({ username, password, displayName: ($('#acDisp') || {}).value || username })
+      : await window.api.loginAccount(username, password);
+    if (r.ok) { account = r; closeModal(); renderAll(); toast('欢迎，' + account.current.displayName); }
+    else $('#acErr').textContent = r.error || '操作失败';
+  };
+  $('#acGo').onclick = go;
+  $('#acPass').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  $('#acUser').focus();
+}
+
 async function settingsModal() {
   keysInfo = await window.api.getKeys();
   const ws = await window.api.workspacePath();
-  openModal('设置 / API Keys',
+  const ui = state.ui;
+  const ACCENTS = ['#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f', '#ff9f0a', '#30d158', '#64d2ff', '#ac8e68'];
+  const seg = (id, opts, cur) => '<div class="seg" id="' + id + '">' + opts.map(([v, l]) =>
+    '<button data-v="' + v + '" class="' + (v === cur ? 'sel' : '') + '">' + l + '</button>').join('') + '</div>';
+  openModal('设置',
+    '<div class="section-title">外观自定义</div>' +
+    '<div class="field"><label>主题</label>' + seg('uiTheme', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']], ui.themeMode) + '</div>' +
+    '<div class="field"><label>强调色</label><div class="swatches">' +
+      ACCENTS.map(c => '<button class="swatch' + (c === ui.accent ? ' sel' : '') + '" data-accent="' + c + '" style="background:' + c + '" title="' + c + '"></button>').join('') +
+      '<input id="uiAccentCustom" type="color" value="' + esc(ui.accent) + '" title="自定义颜色" style="width:44px"></div></div>' +
+    '<div class="row"><div class="field"><label>字号 <span id="uiFontV">' + ui.fontSize + 'px</span></label>' +
+      '<input id="uiFont" type="range" min="13" max="17" step="0.5" value="' + ui.fontSize + '"></div>' +
+    '<div class="field"><label>侧边栏宽度 <span id="uiSideV">' + ui.sidebarWidth + 'px</span></label>' +
+      '<input id="uiSide" type="range" min="240" max="360" step="4" value="' + ui.sidebarWidth + '"></div></div>' +
+    '<div class="switch-row"><div class="lbl"><strong>紧凑模式</strong><small>侧边栏更密，隐藏模型名</small></div>' +
+      '<button id="uiCompact" class="switch' + (ui.compact ? ' on' : '') + '" role="switch" aria-checked="' + !!ui.compact + '"></button></div>' +
+    '<div class="field"><label>消息气泡</label>' + seg('uiBubble', [['rounded', '圆润'], ['minimal', '极简'], ['outline', '描边']], ui.bubbleStyle) + '</div>' +
+    '<div class="field"><label>背景</label><div class="wallpapers">' +
+      [['none', '纯色', 'var(--bg)'], ['aurora', '极光', 'linear-gradient(135deg,#5e5ce6,#30d158)'],
+       ['sunset', '晚霞', 'linear-gradient(135deg,#ff9f0a,#ff375f)'], ['ocean', '海洋', 'linear-gradient(135deg,#64d2ff,#0a84ff)'],
+       ['graphite', '石墨', 'linear-gradient(135deg,#8e8e93,#48484a)']].map(([v, l, bg]) =>
+        '<button class="wallpaper' + (v === ui.wallpaper ? ' sel' : '') + '" data-wall="' + v + '" style="background:' + bg + '"><span>' + l + '</span></button>').join('') +
+      '</div></div>' +
+    '<div class="section-title">供应商 / API Keys</div>' +
     '<p class="note">Key 只保存在本机' + (keysInfo.encrypted ? '（已用系统钥匙串加密）' : '（⚠️ 当前系统无可用钥匙串，Key 以 base64 存于本机，请注意）') +
     '，不会上传、不会进仓库。Agent 工作区：<code>' + esc(ws) + '</code></p>' +
     '<p class="note">🆓 <strong>免费怎么用</strong>：<strong>免费通道（默认）</strong>免注册免 Key、下载直接聊，但限流（间隔约 45 秒、约 100 次/天、可能排队、无可用性保障）；<strong>Ollama 本地</strong>长期真正免费、离线不限量（装 Ollama + 下载小模型，下方有检测按钮）；想要更强模型再免费领 Key：<strong>Gemini</strong> 最强（免费档数据会被用于改进产品，敏感内容慎用）、<strong>Groq</strong> 最快、<strong>OpenRouter</strong> 免费模型最多。本应用不内置共享 Key（会被滥用封禁），免费通道走匿名额度。</p>' +
@@ -284,6 +414,22 @@ async function settingsModal() {
     '<div class="row"><div class="field"><label>工具调用上限 (次/轮)</label><input id="setMax" type="number" min="1" max="20" value="' + state.maxIterations + '"></div></div>' +
     '<div class="modal-actions"><button id="setExport">导出设置 (无 Key)</button><button id="setImport">导入设置</button>' +
     '<button id="setCancel">取消</button><button id="setOk" class="primary">保存</button></div>');
+  const refreshUi = () => { applyUi(); save(); };
+  const segWire = (id, key) => document.querySelectorAll('#' + id + ' button').forEach(b => b.onclick = () => {
+    state.ui[key] = b.dataset.v;
+    document.querySelectorAll('#' + id + ' button').forEach(x => x.classList.toggle('sel', x === b)); refreshUi(); });
+  segWire('uiTheme', 'themeMode'); segWire('uiBubble', 'bubbleStyle');
+  document.querySelectorAll('[data-accent]').forEach(b => b.onclick = () => {
+    state.ui.accent = b.dataset.accent; $('#uiAccentCustom').value = b.dataset.accent;
+    document.querySelectorAll('[data-accent]').forEach(x => x.classList.toggle('sel', x === b)); refreshUi(); });
+  $('#uiAccentCustom').oninput = e => { state.ui.accent = e.target.value; refreshUi(); };
+  $('#uiFont').oninput = e => { state.ui.fontSize = parseFloat(e.target.value); $('#uiFontV').textContent = e.target.value + 'px'; refreshUi(); };
+  $('#uiSide').oninput = e => { state.ui.sidebarWidth = parseInt(e.target.value); $('#uiSideV').textContent = e.target.value + 'px'; refreshUi(); };
+  $('#uiCompact').onclick = e => { state.ui.compact = !state.ui.compact;
+    e.currentTarget.classList.toggle('on', state.ui.compact); refreshUi(); };
+  document.querySelectorAll('[data-wall]').forEach(b => b.onclick = () => {
+    state.ui.wallpaper = b.dataset.wall;
+    document.querySelectorAll('[data-wall]').forEach(x => x.classList.toggle('sel', x === b)); refreshUi(); });
   const ocBtn = $('#ollamaCheck');
   if (ocBtn) ocBtn.onclick = async () => {
     const out = $('#ollamaResult'); out.textContent = '检测中…';
@@ -296,8 +442,8 @@ async function settingsModal() {
   };
   $('#setCancel').onclick = closeModal;
   $('#setExport').onclick = async () => {
-    const { groups, agents, providerSettings, maxIterations, theme } = state;
-    const p = await window.api.exportFile('greeagent-settings.json', JSON.stringify({ groups, agents, providerSettings, maxIterations, theme }, null, 2));
+    const { groups, agents, providerSettings, maxIterations, theme, ui } = state;
+    const p = await window.api.exportFile('greeagent-settings.json', JSON.stringify({ groups, agents, providerSettings, maxIterations, theme, ui }, null, 2));
     if (p) toast('已导出到 ' + p);
   };
   $('#setImport').onclick = () => {
@@ -328,7 +474,11 @@ $('#newChatBtn').onclick = newConversation;
 $('#newAgentBtn').onclick = () => agentModal(null);
 $('#newGroupBtn').onclick = () => promptModal('新建分组', '新分组', v => { state.groups.push({ id: uid(), name: v }); save(); renderTree(); });
 $('#settingsBtn').onclick = settingsModal;
-$('#themeBtn').onclick = () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; save(); renderAll(); };
+$('#themeBtn').onclick = () => { const order = ['auto', 'light', 'dark'];
+  state.ui.themeMode = order[(order.indexOf(state.ui.themeMode) + 1) % 3];
+  toast('主题：' + ({ auto: '跟随系统', light: '浅色', dark: '深色' })[state.ui.themeMode]); save(); renderAll(); };
+$('#accountBtn').onclick = accountModal;
+$('#topAccountBtn').onclick = accountModal;
 $('#search').addEventListener('input', renderTree);
 $('#providerSel').onchange = e => { const a = agent(); a.providerId = e.target.value;
   const p = presets.find(x => x.id === a.providerId); if (p && p.models[0]) a.model = p.models[0]; save(); renderAll(); };
@@ -349,6 +499,7 @@ document.addEventListener('keydown', e => {
 
 (async () => {
   presets = await window.api.presets();
+  try { account = await window.api.getAccount(); } catch { account = { current: null, users: [] }; }
   const saved = await window.api.getState();
   if (saved && saved.agents && saved.agents.length) {
     state = Object.assign(defaultState(), saved);
@@ -358,6 +509,8 @@ document.addEventListener('keydown', e => {
         providerId: 'pollinations', model: 'openai-fast', temperature: 0.7, toolsEnabled: false };
       state.agents.unshift(fa); state.activeAgentId = fa.id; state.activeConvId = null;
     }
+    if (!state.ui) state.ui = { accent: '#0a84ff', fontSize: 14, sidebarWidth: 296, compact: false,
+      bubbleStyle: 'rounded', wallpaper: 'none', themeMode: state.theme === 'dark' ? 'dark' : 'auto' };
     state.freeChannelAdded = true; save();
   }
   renderAll();

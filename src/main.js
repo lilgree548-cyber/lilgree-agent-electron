@@ -5,10 +5,12 @@ const path = require('path');
 const { PRESETS, createProvider, checkOllama } = require('./lib/providers');
 const { createTools } = require('./lib/tools');
 const { runAgent } = require('./lib/harness');
+const accountsLib = require('./lib/accounts');
 
 let win = null;
 const dataFile = () => path.join(app.getPath('userData'), 'data.json');
 const keysFile = () => path.join(app.getPath('userData'), 'keys.json');
+const accountsFile = () => path.join(app.getPath('userData'), 'accounts.json');
 const workspaceDir = () => { const d = path.join(app.getPath('userData'), 'workspace'); fs.mkdirSync(d, { recursive: true }); return d; };
 
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
@@ -64,6 +66,26 @@ app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) creat
 ipcMain.handle('state:get', () => readJson(dataFile(), null));
 ipcMain.handle('state:save', (_e, state) => { writeJson(dataFile(), state); return true; });
 ipcMain.handle('presets', () => PRESETS);
+/* Local accounts: hashed passwords only, stored in userData, never uploaded. */
+const loadAccounts = () => { const s = readJson(accountsFile(), null);
+  return (s && Array.isArray(s.users)) ? s : { users: [], currentUserId: null }; };
+const saveAccounts = s => writeJson(accountsFile(), s);
+const accountView = s => ({ current: accountsLib.publicProfile(s.users.find(u => u.id === s.currentUserId)),
+  users: s.users.map(accountsLib.publicProfile) });
+ipcMain.handle('account:get', () => accountView(loadAccounts()));
+ipcMain.handle('account:register', (_e, input) => { const s = loadAccounts();
+  try { accountsLib.register(s, input || {}); saveAccounts(s); return { ok: true, ...accountView(s) }; }
+  catch (err) { return { ok: false, error: err.message }; } });
+ipcMain.handle('account:login', (_e, { username, password }) => { const s = loadAccounts();
+  try { accountsLib.login(s, username, password); saveAccounts(s); return { ok: true, ...accountView(s) }; }
+  catch (err) { return { ok: false, error: err.message }; } });
+ipcMain.handle('account:logout', () => { const s = loadAccounts(); s.currentUserId = null; saveAccounts(s); return accountView(s); });
+ipcMain.handle('account:update', (_e, patch) => { const s = loadAccounts();
+  const u = s.users.find(x => x.id === s.currentUserId); if (!u) return { ok: false, error: '未登录' };
+  if (patch.displayName) u.displayName = String(patch.displayName).trim().slice(0, 24) || u.displayName;
+  if ('emoji' in patch) u.emoji = String(patch.emoji || '').slice(0, 4) || null;
+  if (/^#[0-9a-f]{6}$/i.test(patch.color || '')) u.color = patch.color;
+  saveAccounts(s); return { ok: true, ...accountView(s) }; });
 ipcMain.handle('keys:get', () => ({ keys: loadKeys(), encrypted: safeStorage.isEncryptionAvailable() }));
 ipcMain.handle('keys:save', (_e, keys) => saveKeys(keys));
 ipcMain.handle('workspace:path', () => workspaceDir());

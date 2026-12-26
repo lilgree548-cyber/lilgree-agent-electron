@@ -19,7 +19,8 @@
     </div>
     <nav id="tree"></nav>
     <div class="side-foot">
-      <button id="settingsBtn">⚙️ 设置 / API Keys</button>
+      <button id="accountBtn" class="account-card" title="账号"></button>
+      <button id="settingsBtn">设置</button>
       <div class="hint">Ctrl+N 新对话 · Enter 发送 · Shift+Enter 换行</div>
     </div>
   </aside>
@@ -27,17 +28,24 @@
     <header id="topbar">
       <div id="agentTitle"></div>
       <div class="top-controls">
-        <select id="providerSel" title="供应商"></select>
-        <input id="modelInput" list="modelList" title="模型" placeholder="模型名">
-        <datalist id="modelList"></datalist>
         <button id="exportBtn" title="导出当前对话">导出</button>
+        <button id="topAccountBtn" class="top-account" title="账号"></button>
       </div>
     </header>
     <section id="messages"></section>
     <div id="composer">
-      <textarea id="input" rows="2" placeholder="给 Agent 发消息…（演示模式可试：计算 (12+8)*3）"></textarea>
-      <button id="sendBtn" class="primary">发送</button>
-      <button id="stopBtn" class="danger" hidden>停止</button>
+      <div class="composer-box">
+        <textarea id="input" rows="2" placeholder="给 Agent 发消息…"></textarea>
+        <div class="composer-bar">
+          <select id="providerSel" title="供应商"></select>
+          <input id="modelInput" list="modelList" title="模型" placeholder="模型名">
+          <datalist id="modelList"></datalist>
+          <span class="sp"></span>
+          <button id="stopBtn" class="danger" hidden>停止</button>
+          <button id="sendBtn" class="primary send-round" title="发送 (Enter)">↑</button>
+        </div>
+      </div>
+      <div class="composer-hint">Enter 发送 · Shift+Enter 换行 · 免费通道约 45 秒一条</div>
     </div>
   </main>
 </div>

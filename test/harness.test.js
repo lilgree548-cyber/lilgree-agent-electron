@@ -150,3 +150,23 @@ test('checkOllama lists local models / reports offline', async () => {
   const down = await checkOllama('http://localhost:11434', downFetch);
   assert.strictEqual(down.ok, false);
 });
+
+const accounts = require('../src/lib/accounts');
+test('local accounts: register/login, hashed password, no plaintext', () => {
+  const store = { users: [], currentUserId: null };
+  const p = accounts.register(store, { username: 'gree', password: 'secret123', displayName: 'gree' });
+  assert.strictEqual(p.username, 'gree');
+  assert.strictEqual(store.currentUserId, p.id);
+  assert.ok(!JSON.stringify(store).includes('secret123'), 'password must not be stored');
+  assert.ok(store.users[0].salt && store.users[0].hash.length === 128);
+  assert.throws(() => accounts.register(store, { username: 'GREE', password: 'secret123' }), /已被注册/);
+  assert.throws(() => accounts.login(store, 'gree', 'wrong-pass'), /不正确/);
+  store.currentUserId = null;
+  assert.strictEqual(accounts.login(store, 'gree', 'secret123').id, p.id);
+  assert.ok(!('hash' in accounts.publicProfile(store.users[0])));
+});
+test('local accounts: validation', () => {
+  assert.match(accounts.validateCredentials('a', 'secret123'), /用户名/);
+  assert.match(accounts.validateCredentials('gree', '123'), /密码/);
+  assert.strictEqual(accounts.validateCredentials('gree_1', 'secret123'), null);
+});
