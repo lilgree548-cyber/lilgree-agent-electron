@@ -9,12 +9,12 @@
 
 ## ⬇️ 下载安装 / Download
 
-到 [Releases](https://github.com/lilgree548-cyber/lilgree-agent-electron/releases) 下载最新版：
+当前版本 **v0.3.0**，到 [Releases](https://github.com/lilgree548-cyber/lilgree-agent-electron/releases) 下载最新版：
 
 | 系统 | 文件 | 怎么打开 |
 | --- | --- | --- |
-| Windows x64 | `LilGree-Agent-*-Windows-x64.exe` | 双击安装（未签名，SmartScreen 弹窗点「更多信息 → 仍要运行」） |
-| macOS（Intel + Apple 芯片通用） | `LilGree-Agent-*-macOS-universal.dmg` | 打开 DMG 拖入「应用程序」；未公证，首次打开去「系统设置 → 隐私与安全性」点「仍要打开」 |
+| Windows x64 | [`LilGree-Agent-0.3.0-Windows-x64.exe`](https://github.com/lilgree548-cyber/lilgree-agent-electron/releases/download/v0.3.0/LilGree-Agent-0.3.0-Windows-x64.exe) | 双击安装（未签名，SmartScreen 弹窗点「更多信息 → 仍要运行」） |
+| macOS（Intel + Apple 芯片通用） | [`LilGree-Agent-0.3.0-macOS-universal.dmg`](https://github.com/lilgree548-cyber/lilgree-agent-electron/releases/download/v0.3.0/LilGree-Agent-0.3.0-macOS-universal.dmg) | 打开 DMG 拖入「应用程序」；未公证，首次打开去「系统设置 → 隐私与安全性」点「仍要打开」 |
 
 打开桌面版，默认「🆓 免费助手（免Key直接用）」无需注册、无需 Key，下载就能聊真实模型（免费通道有限流，见下）。
 
