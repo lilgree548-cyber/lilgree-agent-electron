@@ -33,12 +33,22 @@ button.danger{background:var(--danger);color:#fff;border:none}
 button:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
 .icon-btn{border:none;background:transparent;font-size:16px;padding:5px 9px;border-radius:999px;color:var(--muted)}
 .icon-btn:hover{color:var(--text);background:rgba(127,127,127,.12);box-shadow:none}
+.settings-gear{width:40px;height:40px;flex:none;display:grid;place-items:center;padding:0;border-radius:50%;
+  border:1px solid var(--border);background:rgba(127,127,127,.08);color:var(--muted)}
+.settings-gear.top{width:36px;height:36px}
+.settings-gear .gear-icon{width:21px;height:21px;display:block;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.settings-gear.top .gear-icon{width:19px;height:19px}
+.settings-gear:hover{color:var(--text);background:rgba(127,127,127,.15)}
+.settings-gear:hover .gear-icon{transform:rotate(40deg)}
+@media (prefers-reduced-motion:reduce){.settings-gear .gear-icon{transition:none}.settings-gear:hover .gear-icon{transform:none}}
 input,select,textarea{font:inherit;color:var(--text);background:var(--card);
   border:1px solid var(--border);border-radius:12px;padding:9px 12px;outline:none;transition:border-color .18s,box-shadow .18s}
-input:focus,textarea:focus,select:focus{border-color:rgba(127,127,127,.35);box-shadow:0 0 0 3px rgba(127,127,127,.12);outline:none}
+*:focus{outline:none!important;-webkit-tap-highlight-color:transparent}
+input:focus,textarea:focus,select:focus,input:focus-visible,textarea:focus-visible,select:focus-visible{border-color:rgba(127,127,127,.35);box-shadow:0 0 0 3px rgba(127,127,127,.12);outline:none!important}
 button:focus{outline:none}
 button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(127,127,127,.22)}
-input[type=range]{accent-color:var(--accent);padding:0;border:none;background:transparent;box-shadow:none}
+input[type=range]{accent-color:#8e8e93;padding:0;border:none;background:transparent;box-shadow:none}
+input[type=range]:focus{box-shadow:none;border:none}
 input[type=color]{padding:2px;height:38px;cursor:pointer}
 ::-webkit-scrollbar{width:8px;height:8px} ::-webkit-scrollbar-thumb{background:rgba(127,127,127,.32);border-radius:99px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -84,6 +94,7 @@ body.compact .agent .md{display:none}
 .conv button{border:none;background:transparent;color:var(--muted);padding:0 3px;display:none;box-shadow:none}
 .conv:hover button{display:block}
 .side-foot{display:flex;flex-direction:column;gap:8px}
+.side-foot .settings-gear{align-self:flex-start}
 .hint{color:var(--muted);font-size:11px;text-align:center}
 .account-card{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 12px;border-radius:14px;width:100%}
 .account-card .avatar{width:32px;height:32px;font-size:15px}
@@ -224,3 +235,6 @@ body.bubble-outline .msg.assistant .bubble{border:1.5px solid var(--border)}
 #dropOverlay div{border:2.5px dashed var(--accent);border-radius:28px;padding:52px 72px;
   text-align:center;font-size:21px;font-weight:700;background:var(--panel)}
 #dropOverlay small{color:var(--muted);font-weight:500;font-size:13px}
+
+/* Account/settings modal inputs: neutral focus, never blue */
+#modal input:focus,#modal textarea:focus,#modal select:focus{border-color:rgba(127,127,127,.38);box-shadow:0 0 0 3px rgba(127,127,127,.13);outline:none!important}

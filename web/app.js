@@ -578,6 +578,7 @@ $('#newChatBtn').onclick = newConversation;
 $('#newAgentBtn').onclick = () => agentModal(null);
 $('#newGroupBtn').onclick = () => promptModal('新建分组', '新分组', v => { state.groups.push({ id: uid(), name: v }); save(); renderTree(); });
 $('#settingsBtn').onclick = settingsModal;
+$('#topSettingsBtn').onclick = settingsModal;
 $('#themeBtn').onclick = () => { const order = ['auto', 'light', 'dark'];
   state.ui.themeMode = order[(order.indexOf(state.ui.themeMode) + 1) % 3];
   toast('主题：' + ({ auto: '跟随系统', light: '浅色', dark: '深色' })[state.ui.themeMode]); save(); renderAll(); };
