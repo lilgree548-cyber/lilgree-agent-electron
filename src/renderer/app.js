@@ -59,6 +59,8 @@ let presets = [];
 let keysInfo = { keys: {}, encrypted: true };
 let account = { current: null, users: [] };
 let streaming = null; // {runId, convId, el, text}
+let pendingAttachments = [];
+const ATT = window.LilGreeAttachments;
 
 const agent = () => state.agents.find(a => a.id === state.activeAgentId) || state.agents[0];
 const conv = () => state.conversations.find(c => c.id === state.activeConvId) || null;
@@ -149,7 +151,14 @@ function renderMessages() {
   }
   for (const m of c.messages) {
     if (m.role === 'tool-note') { const d = document.createElement('div'); d.className = 'tool-note'; d.textContent = m.content; box.appendChild(d); }
-    else if (m.role === 'user' || m.role === 'assistant') box.appendChild(bubbleEl(m.role, md(m.content), a));
+    else if (m.role === 'user' || m.role === 'assistant') {
+      const atts = (m.attachments || []).map(x => x.kind === 'image'
+        ? '<img src="' + x.dataUrl + '" alt="' + esc(x.name) + '">'
+        : '<span class="file-tag">' + (x.kind === 'pdf' ? '📕' : '📄') + ' ' + esc(x.name) +
+          ' <small>' + ATT.fmtSize(x.size || 0) + '</small></span>').join('');
+      box.appendChild(bubbleEl(m.role,
+        (atts ? '<div class="msg-atts">' + atts + '</div>' : '') + md(m.content), a));
+    }
     if (m.usage) { const u = document.createElement('div'); u.className = 'usage';
       u.textContent = 'tokens: ' + JSON.stringify(m.usage); box.appendChild(u); }
   }
@@ -203,13 +212,95 @@ function newConversation() {
   return c;
 }
 
+
+/* ---------- Attachments: button / drag-drop / paste ---------- */
+function renderAttachChips() {
+  const box = $('#attachChips');
+  box.hidden = !pendingAttachments.length;
+  box.innerHTML = pendingAttachments.map((a, i) =>
+    '<div class="attach-chip">' +
+    (a.kind === 'image' ? '<img src="' + a.dataUrl + '" alt="">'
+      : '<div class="fi">' + (a.kind === 'pdf' ? '📕' : '📄') + '</div>') +
+    '<div style="min-width:0"><div class="fn">' + esc(a.name) + '</div>' +
+    '<div class="fs">' + ATT.fmtSize(a.size) + (a.truncated ? ' · 已截断' : '') + '</div></div>' +
+    '<button class="rm" data-rm="' + i + '" title="移除">✕</button></div>').join('');
+  box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+    pendingAttachments.splice(+b.dataset.rm, 1); renderAttachChips(); });
+}
+const readAsDataUrl = f => new Promise((res, rej) => {
+  const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+async function shrinkImage(file, dataUrl) {
+  // Downscale big images (max 1568px, JPEG) so history stays light; keep PNG/GIF small ones as-is.
+  if (file.size <= 600 * 1024) return dataUrl;
+  try {
+    const img = new Image(); img.src = dataUrl; await img.decode();
+    const scale = Math.min(1, 1568 / Math.max(img.width, img.height));
+    if (scale === 1 && file.size <= 1500 * 1024) return dataUrl;
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.85);
+  } catch { return dataUrl; }
+}
+async function pdfText(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let latin = ''; for (let i = 0; i < buf.length; i += 8192)
+    latin += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
+  let text = ATT.extractPdfText(latin);
+  if (text.length < 40 && typeof DecompressionStream !== 'undefined') {
+    // Try inflating FlateDecode streams (most generated PDFs)
+    const parts = [];
+    const re = /stream\r?\n([\s\S]*?)\r?\nendstream/g; let m;
+    while ((m = re.exec(latin)) && parts.join(' ').length < ATT.LIMITS.textChars) {
+      try {
+        const raw = Uint8Array.from(m[1], c => c.charCodeAt(0));
+        const ds = new DecompressionStream('deflate');
+        const out = await new Response(new Blob([raw]).stream().pipeThrough(ds)).arrayBuffer();
+        const u = new Uint8Array(out); let t = '';
+        for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+        const got = ATT.extractPdfText(t); if (got) parts.push(got);
+      } catch { /* not flate / image stream */ }
+    }
+    if (parts.join(' ').length > text.length) text = parts.join('\n');
+  }
+  return text;
+}
+async function addFiles(fileList) {
+  for (const file of [...fileList]) {
+    const err = ATT.validate(file, pendingAttachments.length);
+    if (err) { toast(err); continue; }
+    const kind = ATT.classify(file);
+    try {
+      if (kind === 'image') {
+        const dataUrl = await shrinkImage(file, await readAsDataUrl(file));
+        pendingAttachments.push({ kind, name: file.name || '图片.png', mime: ATT.mimeFor(file),
+          size: file.size, dataUrl });
+      } else if (kind === 'pdf') {
+        const raw = await pdfText(file);
+        if (!raw) { toast(file.name + '：没提取到文字（可能是扫描版 PDF），已按文件名发送'); }
+        const { text, truncated } = ATT.truncateText(raw || '（未能提取文字，可能是扫描版 PDF）');
+        pendingAttachments.push({ kind, name: file.name, mime: 'application/pdf', size: file.size, text, truncated });
+      } else {
+        const { text, truncated } = ATT.truncateText(await file.text());
+        pendingAttachments.push({ kind, name: file.name, mime: ATT.mimeFor(file), size: file.size, text, truncated });
+      }
+    } catch (e) { toast('读取 ' + file.name + ' 失败：' + e.message); }
+  }
+  renderAttachChips();
+  if (pendingAttachments.length) $('#input').focus();
+}
+
 async function send() {
-  const text = $('#input').value.trim(); if (!text || streaming) return;
+  const text = $('#input').value.trim();
+  if ((!text && !pendingAttachments.length) || streaming) return;
+  const attachments = pendingAttachments; pendingAttachments = []; renderAttachChips();
   $('#input').value = '';
   const a = agent();
   let c = conv(); if (!c || c.agentId !== a.id) c = newConversation();
-  c.messages.push({ role: 'user', content: text });
-  if (c.title === '新对话') c.title = text.slice(0, 28);
+  c.messages.push({ role: 'user', content: text || '（附件）', attachments: attachments.length ? attachments : undefined });
+  if (c.title === '新对话') c.title = (text || attachments[0].name).slice(0, 28);
+  if (a.providerId === 'pollinations' && attachments.some(x => x.kind === 'image'))
+    toast('免费通道是纯文本，图片不会发送；看图请切 Gemini / OpenAI / Claude');
   renderAll();
   const runId = uid();
   const el = bubbleEl('assistant', '<em>思考中…</em>', a);
@@ -220,7 +311,7 @@ async function send() {
   const ps = state.providerSettings[a.providerId] || {};
   await window.api.runChat({ runId, providerId: a.providerId, model: a.model,
     baseUrl: ps.baseUrl || (preset && preset.baseUrl) || '', systemPrompt: a.systemPrompt,
-    history: c.messages.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, content: m.content })),
+    history: c.messages.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, content: m.content, attachments: m.attachments })),
     temperature: a.temperature, toolsEnabled: a.toolsEnabled, maxIterations: state.maxIterations });
 }
 function finishStream(finalText, usage) {
@@ -343,7 +434,7 @@ function accountAuthModal(mode, presetUser) {
   const isReg = mode === 'register';
   openModal(isReg ? '注册本地账号' : '登录',
     '<div class="account-hero"><div class="avatar" style="background:linear-gradient(145deg,var(--accent),#5e5ce6)">L</div>' +
-    '<div class="nm">LilGree Agent</div><div class="note">本地账号 · 密码经 scrypt 加盐哈希，只存本机，永不上传。登录可选，访客模式功能完整。</div></div>' +
+    '<div class="nm">LilGree Agent</div><div class="note">本地账号 · 密码经加盐哈希，只存本机，永不上传。登录可选，访客模式功能完整。</div></div>' +
     '<div class="seg" style="margin:16px 0"><button id="acTabLogin" class="' + (!isReg ? 'sel' : '') + '">登录</button>' +
     '<button id="acTabReg" class="' + (isReg ? 'sel' : '') + '">注册</button></div>' +
     '<div class="field"><label>用户名</label><input id="acUser" autocomplete="username" value="' + esc(presetUser || '') + '" placeholder="2–24 位"></div>' +
@@ -397,7 +488,8 @@ async function settingsModal() {
         '<button class="wallpaper' + (v === ui.wallpaper ? ' sel' : '') + '" data-wall="' + v + '" style="background:' + bg + '"><span>' + l + '</span></button>').join('') +
       '</div></div>' +
     '<div class="section-title">供应商 / API Keys</div>' +
-    '<p class="note">Key 只保存在本机' + (keysInfo.encrypted ? '（已用系统钥匙串加密）' : '（⚠️ 当前系统无可用钥匙串，Key 以 base64 存于本机，请注意）') +
+    '<p class="note">Key 只保存在本机' + (window.api.isWeb ? '浏览器 localStorage 里，不上传任何服务器（网页版无后端）；请勿在公用电脑保存 Key'
+      : keysInfo.encrypted ? '（已用系统钥匙串加密）' : '（⚠️ 当前系统无可用钥匙串，Key 以 base64 存于本机，请注意）') +
     '，不会上传、不会进仓库。Agent 工作区：<code>' + esc(ws) + '</code></p>' +
     '<p class="note">🆓 <strong>免费怎么用</strong>：<strong>免费通道（默认）</strong>免注册免 Key、下载直接聊，但限流（间隔约 45 秒、约 100 次/天、可能排队、无可用性保障）；<strong>Ollama 本地</strong>长期真正免费、离线不限量（装 Ollama + 下载小模型，下方有检测按钮）；想要更强模型再免费领 Key：<strong>Gemini</strong> 最强（免费档数据会被用于改进产品，敏感内容慎用）、<strong>Groq</strong> 最快、<strong>OpenRouter</strong> 免费模型最多。本应用不内置共享 Key（会被滥用封禁），免费通道走匿名额度。</p>' +
     presets.filter(p => p.kind !== 'mock').map(p => {
@@ -468,6 +560,18 @@ async function settingsModal() {
 
 /* ---------- Events ---------- */
 $('#sendBtn').onclick = send;
+$('#attachBtn').onclick = () => $('#fileInput').click();
+$('#fileInput').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+$('#input').addEventListener('paste', e => {
+  const files = [...(e.clipboardData || {}).files || []];
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+let dragDepth = 0;
+document.addEventListener('dragenter', e => { if ([...(e.dataTransfer || {}).types || []].includes('Files')) { dragDepth++; $('#dropOverlay').hidden = false; } });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#dropOverlay').hidden = true; } });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; $('#dropOverlay').hidden = true;
+  if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
 $('#stopBtn').onclick = () => { if (streaming) window.api.stopChat(streaming.runId); };
 $('#input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
 $('#newChatBtn').onclick = newConversation;

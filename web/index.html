@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="description" content="LilGree Agent 网页版 — 免下载、免 Key 直接用，支持文件上传，多模型 AI Agent">
+<title>LilGree Agent 网页版</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand"><div class="logo">L</div><div><div class="brand-name">LilGree Agent</div><div class="brand-sub">你的专属 Agent</div></div>
+      <button id="themeBtn" class="icon-btn" title="切换明暗主题">◐</button></div>
+    <input id="search" type="search" placeholder="搜索对话 / Agent  (Ctrl+K)">
+    <div class="side-actions">
+      <button id="newChatBtn" class="primary">＋ 新对话</button>
+      <button id="newAgentBtn">＋ Agent</button>
+      <button id="newGroupBtn">＋ 分组</button>
+    </div>
+    <nav id="tree"></nav>
+    <div class="side-foot">
+      <button id="accountBtn" class="account-card" title="账号"></button>
+      <button id="settingsBtn">设置</button>
+      <div class="hint">Ctrl+N 新对话 · Enter 发送 · Shift+Enter 换行</div>
+    </div>
+  </aside>
+  <main id="main">
+    <header id="topbar">
+      <div id="agentTitle"></div>
+      <div class="top-controls">
+        <button id="exportBtn" title="导出当前对话">导出</button>
+        <button id="topAccountBtn" class="top-account" title="账号"></button>
+      </div>
+    </header>
+    <section id="messages"></section>
+    <div id="composer">
+      <div class="composer-box" id="composerBox">
+        <div id="attachChips" hidden></div>
+        <textarea id="input" rows="2" placeholder="给 Agent 发消息…（可拖放 / 粘贴图片和文件）"></textarea>
+        <div class="composer-bar">
+          <button id="attachBtn" class="attach-btn" title="添加附件（图片 / PDF / 文本 / 代码）">＋</button>
+          <input id="fileInput" type="file" multiple hidden
+            accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.csv,.tsv,.json,.xml,.html,.css,.js,.ts,.py,.java,.c,.cpp,.go,.rs,.sh,.yml,.yaml,.toml,.log,.sql">
+          <select id="providerSel" title="供应商"></select>
+          <input id="modelInput" list="modelList" title="模型" placeholder="模型名">
+          <datalist id="modelList"></datalist>
+          <span class="sp"></span>
+          <button id="stopBtn" class="danger" hidden>停止</button>
+          <button id="sendBtn" class="primary send-round" title="发送 (Enter)">↑</button>
+        </div>
+      </div>
+      <div class="composer-hint">Enter 发送 · Shift+Enter 换行 · ＋/拖放/粘贴添加附件 · 免费通道纯文本（图片请切 Gemini/OpenAI/Claude）</div>
+    </div>
+  </main>
+</div>
+
+<div id="modalBackdrop" hidden>
+  <div id="modal" role="dialog" aria-modal="true">
+    <div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose" class="icon-btn">✕</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+<div id="dropOverlay" hidden><div>松开添加附件<br><small>图片 / PDF / 文本 / 代码，最多 5 个</small></div></div>
+<div id="toast" hidden></div>
+<script src="attachments.js"></script>
+<script src="providers.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

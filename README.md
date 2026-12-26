@@ -18,6 +18,17 @@
 
 打开桌面版，默认「🆓 免费助手（免Key直接用）」无需注册、无需 Key，下载就能聊真实模型（免费通道有限流，见下）。
 
+## 🌐 网页版（免下载，打开网址直接用）
+
+**https://lilgree548-cyber.github.io/lilgree-agent-electron/**
+
+与桌面版同一套 UI 代码（`web/` 由 `scripts/build-web.js` 从 `src/renderer` 生成），使用效果一致：分组/Agent/对话、自定义设置、本地账号、文件上传、多模型切换。
+
+- 默认免费通道免 Key 直接聊；也可填自己的 Gemini / Groq / OpenRouter / OpenAI / Claude 等 Key（BYOK），Key 只存你浏览器 `localStorage`、直连供应商，不经过任何 LilGree 服务器（没有后端）。
+- 对话/设置/账号只存浏览器本地，换浏览器/清缓存会丢；文件工具（读写工作区）仅桌面版，网页版工具为计算器+时间。
+- 受限网络下浏览器可能连不上免费通道域名，开启代理/VPN 后重试，或用桌面版。
+- 启用方法（仓库所有者一次性）：仓库 **Settings → Pages → Build and deployment → Source 选「GitHub Actions」**，并确保 `.github/workflows/pages.yml` 已在仓库里（内容见维护者提供的 `pages-web.yml`）；之后每次推送 `web/` 或 `src/` 自动部署。
+
 ## ✨ 功能
 
 - **多模型 API**：🆓 免 Key 免费通道（下载直接用）+ 本地 Ollama（长期不限量）+ 免费领 Key 的 Google Gemini / Groq / OpenRouter，加上 OpenAI、DeepSeek、xAI Grok、Moonshot Kimi、Anthropic Claude 与任意自定义 OpenAI 兼容端点。流式输出、模型自由切换。
@@ -26,6 +37,7 @@
 - **UI（v0.1.1 苹果化 + 主流 AI 布局）**：简约高级感——系统字体、毛玻璃侧边栏、大留白、细腻阴影与圆角、流畅过渡；布局参考主流 AI 应用：左侧分组/对话栏、居中对话列（最大宽 820px）、底部悬浮输入框（内含供应商/模型选择）、顶栏账号头像。Markdown + 代码块一键复制、快捷键（Ctrl/⌘+K 搜索、Ctrl/⌘+N 新对话）。
 - **自定义设置**：主题跟随系统/浅色/深色、强调色（8 个预设 + 自定义取色）、字号、侧边栏宽度、紧凑模式、气泡样式（圆润/极简/描边）、背景渐变（纯色/极光/晚霞/海洋/石墨），实时预览并保存在本机。
 - **账号登录（可选）**：本地账号注册/登录/退出/切换，头像 Emoji 或首字母 + 颜色、显示名称可改；密码经 scrypt 加盐哈希只存本机、永不上传。访客模式默认可用、功能完整。GitHub / Google 第三方登录为「即将推出」占位（未接 OAuth，不会假装能登）。
+- **文件上传（桌面 + 网页）**：输入框「＋」按钮 / 拖放 / 粘贴图片，最多 5 个附件，发送前可移除。图片（PNG/JPG/WebP/GIF，≤8MB，大图自动缩小）预览并以多模态发给支持看图的模型（Gemini / OpenAI / Claude / Ollama 视觉模型等）；文本/代码/Markdown/CSV/JSON（≤1MB）在本地提取文字随消息发送；PDF（≤10MB）本地提取文字（扫描版可能提取不到）。**免费通道是纯文本通道：文本文件可发，图片不会发送**（界面会提醒，看图请切 Gemini/OpenAI/Claude）。
 - **本地优先**：对话与设置只存本机；API Key 用系统钥匙串加密（Electron `safeStorage`），永不上传、永不进仓库。
 
 ## 🆓 免费模型（下载直接用，不用花钱）

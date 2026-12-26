@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:">
 <title>LilGree Agent</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -34,9 +34,13 @@
     </header>
     <section id="messages"></section>
     <div id="composer">
-      <div class="composer-box">
-        <textarea id="input" rows="2" placeholder="给 Agent 发消息…"></textarea>
+      <div class="composer-box" id="composerBox">
+        <div id="attachChips" hidden></div>
+        <textarea id="input" rows="2" placeholder="给 Agent 发消息…（可拖放 / 粘贴图片和文件）"></textarea>
         <div class="composer-bar">
+          <button id="attachBtn" class="attach-btn" title="添加附件（图片 / PDF / 文本 / 代码）">＋</button>
+          <input id="fileInput" type="file" multiple hidden
+            accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.csv,.tsv,.json,.xml,.html,.css,.js,.ts,.py,.java,.c,.cpp,.go,.rs,.sh,.yml,.yaml,.toml,.log,.sql">
           <select id="providerSel" title="供应商"></select>
           <input id="modelInput" list="modelList" title="模型" placeholder="模型名">
           <datalist id="modelList"></datalist>
@@ -45,7 +49,7 @@
           <button id="sendBtn" class="primary send-round" title="发送 (Enter)">↑</button>
         </div>
       </div>
-      <div class="composer-hint">Enter 发送 · Shift+Enter 换行 · 免费通道约 45 秒一条</div>
+      <div class="composer-hint">Enter 发送 · Shift+Enter 换行 · ＋/拖放/粘贴添加附件 · 免费通道纯文本（图片请切 Gemini/OpenAI/Claude）</div>
     </div>
   </main>
 </div>
@@ -56,7 +60,9 @@
     <div id="modalBody"></div>
   </div>
 </div>
+<div id="dropOverlay" hidden><div>松开添加附件<br><small>图片 / PDF / 文本 / 代码，最多 5 个</small></div></div>
 <div id="toast" hidden></div>
+<script src="../lib/attachments.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

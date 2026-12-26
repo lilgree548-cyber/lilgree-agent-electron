@@ -1,5 +1,9 @@
 'use strict';
-/** Multi-provider adapters. All return {content, toolCalls, usage} and stream via onToken. */
+/** Multi-provider adapters. All return {content, toolCalls, usage} and stream via onToken.
+ * Runs in Electron main (Node) and in the web build (browser, via window globals). */
+const ATT = (typeof require === 'function' && typeof module === 'object')
+  ? require('./attachments')
+  : (typeof self !== 'undefined' ? self.LilGreeAttachments : null);
 
 const PRESETS = [
   { id: 'pollinations', label: '免费通道 · 免Key直接用 🆓', kind: 'pollinations', baseUrl: 'https://text.pollinations.ai', models: ['openai-fast'], free: true, noKey: true, noTools: true, note: '下载即用、无需注册和 Key（Pollinations 匿名免费通道）。限流：同一时间 1 个请求、两次间隔至少约 45 秒、每天最多约 100 次、回复较短，排队时可能等较久，且为尽力而为服务、无可用性保障。工具调用在此通道关闭。长期不限量请用本地 Ollama；想要更强模型可免费领 Gemini / Groq / OpenRouter 的 Key。' },
@@ -29,7 +33,12 @@ async function ensureOk(res) { if (!res.ok) throw new Error('HTTP ' + res.status
 function toOpenAI(messages) {
   return messages.map(m => {
     if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: m.content };
-    const out = { role: m.role, content: m.content || '' };
+    const images = ATT ? ATT.imagesOf(m) : [];
+    const text = ATT ? ATT.messageText(m) : (m.content || '');
+    const out = { role: m.role, content: images.length
+      ? [{ type: 'text', text: text || '请分析这张图片' },
+         ...images.map(a => ({ type: 'image_url', image_url: { url: a.dataUrl } }))]
+      : text };
     if (m.toolCalls && m.toolCalls.length) out.tool_calls = m.toolCalls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args || {}) } }));
     return out;
   });
@@ -71,7 +80,12 @@ function safeJson(s) { try { return JSON.parse(s || '{}'); } catch { return {}; 
    anonymous tier. Limits: 1 concurrent, >=45s apart per IP, ~100/day,
    prompt <=16000 chars, reply <=1500 tokens, best-effort/no uptime guarantee. */
 function trimForPollinations(messages, maxChars = 16000) {
-  const msgs = messages.map(m => ({ role: m.role === 'tool' ? 'user' : m.role, content: String(m.content || '') }));
+  const msgs = messages.map(m => {
+    let content = ATT ? ATT.messageText(m) : String(m.content || '');
+    if (ATT && ATT.imagesOf(m).length)
+      content += '\n（注：免费通道是纯文本通道，图片未发送；看图请切换 Gemini / OpenAI / Claude 等支持图片的模型。）';
+    return { role: m.role === 'tool' ? 'user' : m.role, content };
+  });
   let total = msgs.reduce((n, m) => n + m.content.length, 0);
   // Drop oldest non-system messages first; always keep system + latest user turn.
   while (total > maxChars && msgs.length > 2) {
@@ -161,13 +175,18 @@ function anthropicProvider(cfg) {
       if (m.role === 'system') continue;
       if (m.role === 'tool') { msgs.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: m.toolCallId, content: m.content }] }); continue; }
       const blocks = [];
-      if (m.content) blocks.push({ type: 'text', text: m.content });
+      for (const a of (ATT ? ATT.imagesOf(m) : [])) {
+        const parts = ATT.dataUrlParts(a.dataUrl);
+        if (parts) blocks.push({ type: 'image', source: { type: 'base64', media_type: parts.mime, data: parts.base64 } });
+      }
+      const mtext = ATT ? ATT.messageText(m) : m.content;
+      if (mtext) blocks.push({ type: 'text', text: mtext });
       for (const c of m.toolCalls || []) blocks.push({ type: 'tool_use', id: c.id, name: c.name, input: c.args || {} });
       msgs.push({ role: m.role, content: blocks.length ? blocks : '' });
     }
     const res = await fetch(cfg.baseUrl.replace(/\/$/, '') + '/v1/messages', {
       method: 'POST', signal,
-      headers: { 'content-type': 'application/json', 'x-api-key': cfg.apiKey, 'anthropic-version': '2023-06-01' },
+      headers: { 'content-type': 'application/json', 'x-api-key': cfg.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
       body: JSON.stringify({ model: cfg.model, system: system || undefined, messages: msgs, temperature, max_tokens: 4096, stream: true,
         tools: tools.length ? tools.map(t => ({ name: t.name, description: t.description, input_schema: t.parameters })) : undefined }),
     });
@@ -198,7 +217,12 @@ function geminiProvider(cfg) {
       if (m.role === 'system') continue;
       if (m.role === 'tool') { contents.push({ role: 'user', parts: [{ functionResponse: { name: m.name, response: { result: m.content } } }] }); continue; }
       const parts = [];
-      if (m.content) parts.push({ text: m.content });
+      for (const a of (ATT ? ATT.imagesOf(m) : [])) {
+        const dp = ATT.dataUrlParts(a.dataUrl);
+        if (dp) parts.push({ inlineData: { mimeType: dp.mime, data: dp.base64 } });
+      }
+      const gtext = ATT ? ATT.messageText(m) : m.content;
+      if (gtext) parts.push({ text: gtext });
       for (const c of m.toolCalls || []) parts.push({ functionCall: { name: c.name, args: c.args || {} } });
       contents.push({ role: m.role === 'assistant' ? 'model' : 'user', parts });
     }
@@ -229,7 +253,12 @@ function ollamaProvider(cfg) {
     const res = await fetch(cfg.baseUrl.replace(/\/$/, '') + '/api/chat', {
       method: 'POST', signal, headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model: cfg.model, stream: true, options: { temperature },
-        messages: messages.map(m => ({ role: m.role === 'tool' ? 'tool' : m.role, content: m.content || '' })),
+        messages: messages.map(m => {
+          const imgs = ATT ? ATT.imagesOf(m).map(a => (ATT.dataUrlParts(a.dataUrl) || {}).base64).filter(Boolean) : [];
+          const out = { role: m.role === 'tool' ? 'tool' : m.role, content: ATT ? ATT.messageText(m) : (m.content || '') };
+          if (imgs.length) out.images = imgs; // vision models only (e.g. llava)
+          return out;
+        }),
         tools: tools.length ? tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) : undefined }),
     });
     await ensureOk(res);
@@ -261,7 +290,10 @@ function mockProvider() {
         toolCalls = [{ id: 'demo_1', name: 'current_time', args: {} }];
         reply = '我来查一下当前时间…';
       } else {
-        reply = '你好，我是 **LilGree Agent 演示模式** 🤖\n\n- 试试问我「计算 (12+8)*3」或「现在几点」，我会真实调用工具\n- 左侧可以建分组、建多个 Agent（不同人设/模型/温度）\n- 默认「免费助手」免 Key 直接用真实模型（有限流）；设置里有本地 Ollama（长期不限量）和 🆓免费领 Key 的 Gemini / Groq / OpenRouter，也可填付费的 OpenAI、DeepSeek、Grok、Claude\n\n你刚才说：' + text;
+        const attNote = (last.attachments && last.attachments.length)
+        ? '\n\n📎 收到 ' + last.attachments.length + ' 个附件：' + last.attachments.map(a => a.name).join('、') +
+          '。演示模式不真正解析；切到 Gemini / OpenAI / Claude 可看图，文本文件内容会随消息发给模型。' : '';
+      reply = '你好，我是 **LilGree Agent 演示模式** 🤖\n\n- 试试问我「计算 (12+8)*3」或「现在几点」，我会真实调用工具\n- 左侧可以建分组、建多个 Agent（不同人设/模型/温度）\n- 默认「免费助手」免 Key 直接用真实模型（有限流）；设置里有本地 Ollama（长期不限量）和 🆓免费领 Key 的 Gemini / Groq / OpenRouter，也可填付费的 OpenAI、DeepSeek、Grok、Claude\n\n你刚才说：' + text + attNote;
       }
     }
     if (onToken) for (const ch of reply.match(/.{1,4}/gs) || []) { onToken(ch); await new Promise(r => setTimeout(r, 8)); }
@@ -281,4 +313,6 @@ function createProvider(preset, cfg, deps = {}) {
     default: return openAIProvider(full);
   }
 }
-module.exports = { PRESETS, createProvider, toOpenAI, safeJson, trimForPollinations, pollinationsError, checkOllama };
+const PROVIDERS_API = { PRESETS, createProvider, toOpenAI, safeJson, trimForPollinations, pollinationsError, checkOllama };
+if (typeof module === 'object' && module.exports) module.exports = PROVIDERS_API;
+if (typeof self !== 'undefined') self.LilGreeProviders = PROVIDERS_API;

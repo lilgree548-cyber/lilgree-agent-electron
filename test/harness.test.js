@@ -170,3 +170,43 @@ test('local accounts: validation', () => {
   assert.match(accounts.validateCredentials('gree', '123'), /密码/);
   assert.strictEqual(accounts.validateCredentials('gree_1', 'secret123'), null);
 });
+
+const ATT = require('../src/lib/attachments');
+test('attachments: classify + validate limits', () => {
+  assert.strictEqual(ATT.classify({ name: 'a.png', type: 'image/png' }), 'image');
+  assert.strictEqual(ATT.classify({ name: 'a.pdf', type: '' }), 'pdf');
+  assert.strictEqual(ATT.classify({ name: 'a.csv', type: '' }), 'text');
+  assert.strictEqual(ATT.classify({ name: 'a.exe', type: '' }), null);
+  assert.match(ATT.validate({ name: 'a.png', type: 'image/png', size: 99e6 }, 0), /太大/);
+  assert.match(ATT.validate({ name: 'a.txt', type: 'text/plain', size: 10 }, 5), /最多/);
+  assert.strictEqual(ATT.validate({ name: 'a.txt', type: 'text/plain', size: 10 }, 0), null);
+});
+test('attachments: messageText embeds file text, pdf extraction', () => {
+  const m = { role: 'user', content: '总结', attachments: [
+    { kind: 'text', name: 'n.md', text: 'hello' }, { kind: 'image', name: 'p.png', dataUrl: 'data:image/png;base64,AA==' }] };
+  assert.match(ATT.messageText(m), /附件文件：n\.md[\s\S]*hello/);
+  assert.strictEqual(ATT.imagesOf(m).length, 1);
+  assert.deepStrictEqual(ATT.dataUrlParts('data:image/png;base64,AA=='), { mime: 'image/png', base64: 'AA==' });
+  assert.match(ATT.extractPdfText('BT (Hello PDF) Tj ET'), /Hello PDF/);
+});
+test('toOpenAI sends images as image_url parts + file text', () => {
+  const out = toOpenAI([{ role: 'user', content: '看图', attachments: [
+    { kind: 'image', name: 'p.png', dataUrl: 'data:image/png;base64,AA==' },
+    { kind: 'text', name: 'a.txt', text: 'file-body' }] }]);
+  assert.strictEqual(out[0].content[1].type, 'image_url');
+  assert.match(out[0].content[0].text, /file-body/);
+});
+test('pollinations strips images with explanation, keeps file text', () => {
+  const out = trimForPollinations([{ role: 'user', content: 'hi', attachments: [
+    { kind: 'image', name: 'p.png', dataUrl: 'data:image/png;base64,AA==' },
+    { kind: 'text', name: 'a.txt', text: 'file-body' }] }]);
+  assert.match(out[0].content, /纯文本通道，图片未发送/);
+  assert.match(out[0].content, /file-body/);
+  assert.ok(!out[0].content.includes('base64'));
+});
+test('web build exists and reuses renderer', () => {
+  for (const f of ['index.html', 'app.js', 'api.js', 'providers.js', 'attachments.js', 'styles.css'])
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'web', f)), f);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.match(html, /api\.js/); assert.match(html, /attachBtn/);
+});

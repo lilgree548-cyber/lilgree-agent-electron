@@ -1,0 +1,29 @@
+'use strict';
+/** Build web/ static site (GitHub Pages) from the Electron renderer sources.
+ * Same UI code as desktop; window.api is provided by src/web/api.js. */
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const out = path.join(root, 'web');
+fs.mkdirSync(out, { recursive: true });
+
+let html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
+html = html
+  .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/,
+    '<meta name="description" content="LilGree Agent 网页版 — 免下载、免 Key 直接用，支持文件上传，多模型 AI Agent">')
+  .replace('<title>LilGree Agent</title>', '<title>LilGree Agent 网页版</title>')
+  .replace('<script src="../lib/attachments.js"></script>',
+    '<script src="attachments.js"></script>\n<script src="providers.js"></script>\n<script src="api.js"></script>');
+fs.writeFileSync(path.join(out, 'index.html'), html);
+
+const copies = [
+  ['src/renderer/styles.css', 'styles.css'],
+  ['src/renderer/app.js', 'app.js'],
+  ['src/lib/attachments.js', 'attachments.js'],
+  ['src/lib/providers.js', 'providers.js'],
+  ['src/web/api.js', 'api.js'],
+];
+for (const [src, dst] of copies)
+  fs.copyFileSync(path.join(root, src), path.join(out, dst));
+fs.writeFileSync(path.join(out, '.nojekyll'), '');
+console.log('web build ->', out, fs.readdirSync(out).join(', '));
