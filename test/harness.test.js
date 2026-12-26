@@ -67,6 +67,16 @@ test('presets cover required providers', () => {
     assert.ok(ids.includes(id), id);
 });
 
+test('vendor badges, channels and free channel grouping', () => {
+  for (const p of PRESETS) assert.ok(p.icon && p.vendor && p.channel && p.color, p.id);
+  assert.deepStrictEqual(PRESETS.filter(p => p.channel === 'free').map(p => p.id),
+    ['pollinations', 'gemini', 'groq', 'openrouter', 'ollama']);
+  for (const id of ['openai', 'anthropic', 'deepseek', 'xai', 'moonshot']) {
+    const p = PRESETS.find(x => x.id === id);
+    assert.strictEqual(p.channel, 'vendor', id); assert.ok(p.keyUrl && p.models.length, id);
+  }
+});
+
 test('free providers are labelled with key links', () => {
   for (const id of ['gemini', 'groq', 'openrouter', 'ollama']) {
     const p = PRESETS.find(x => x.id === id);

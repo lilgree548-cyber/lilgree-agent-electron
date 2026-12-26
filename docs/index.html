@@ -11,7 +11,7 @@
   <aside id="sidebar">
     <div class="brand"><div class="logo">L</div><div><div class="brand-name">LilGree Agent</div></div>
       <button id="themeBtn" data-tip="切换明暗主题" class="icon-btn">◐</button></div>
-    <input id="search" data-tip="搜索对话或 Agent（Ctrl/⌘+K）" type="search" placeholder="搜索对话 / Agent  (Ctrl+K)">
+    <input id="search" data-tip="搜索分组、Agent 或对话（Ctrl/⌘+K）" type="search" placeholder="搜索分组 / Agent / 对话  (Ctrl+K)">
     <div class="side-actions">
       <button id="newAgentBtn" data-tip="新建 Agent：添加一个专属助手，可设人设、模型与工具" class="create-card create-agent" aria-label="新建 Agent">
         <span class="create-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 3.5l1.7 4.6 4.6 1.7-4.6 1.7L12 16.1l-1.7-4.6-4.6-1.7 4.6-1.7L12 3.5z"/><path d="M18.6 15.4l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1z"/></svg></span>
@@ -67,9 +67,7 @@
           <input id="fileInput" type="file" multiple hidden
             accept=".pdf,.txt,.md,.csv,.tsv,.json,.xml,.html,.css,.js,.ts,.py,.java,.c,.cpp,.go,.rs,.sh,.yml,.yaml,.toml,.log,.sql">
           <input id="imageInput" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif">
-          <select id="providerSel" data-tip="选择模型供应商：免费通道免 Key，其他需填自己的 Key"></select>
-          <input id="modelInput" data-tip="模型名称：可从列表选择或手动输入" list="modelList" placeholder="模型名">
-          <datalist id="modelList"></datalist>
+          <button id="modelPickerBtn" data-tip="选择大模型：厂商 → 模型 → API Key；免费领取有专门通道" class="model-picker" aria-haspopup="dialog"></button>
           <span class="sp"></span>
           <button id="stopBtn" data-tip="停止生成" class="danger" hidden>停止</button>
           <button id="sendBtn" data-tip="发送消息（Enter 发送，Shift+Enter 换行）" class="primary send-round">↑</button>

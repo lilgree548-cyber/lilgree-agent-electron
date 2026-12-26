@@ -68,7 +68,9 @@ async function save() { await window.api.saveState(state); }
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; setTimeout(() => el.hidden = true, 2600); }
 
 function agentMatches(a, q) {
-  return !q || a.name.toLowerCase().includes(q) ||
+  if (!q) return true;
+  const grp = (state.groups.find(g => g.id === a.groupId) || {}).name || '';
+  return a.name.toLowerCase().includes(q) || grp.toLowerCase().includes(q) ||
     state.conversations.some(c => c.agentId === a.id && c.title.toLowerCase().includes(q));
 }
 function renderAgentRow(a, container, q, showGroup) {
@@ -131,7 +133,8 @@ function renderTree() {
     tree.appendChild(pd);
   }
   for (const g of state.groups) {
-    const agents = state.agents.filter(a => a.groupId === g.id && !a.pinned && agentMatches(a, q));
+    const groupHit = q && g.name.toLowerCase().includes(q);
+    const agents = state.agents.filter(a => a.groupId === g.id && !a.pinned && (groupHit || agentMatches(a, q)));
     const total = state.agents.filter(a => a.groupId === g.id).length;
     if (q && !agents.length) continue;
     const gd = document.createElement('div'); gd.className = 'group';
@@ -149,16 +152,16 @@ function renderTree() {
     for (const a of agents) renderAgentRow(a, body, q, false);
     tree.appendChild(gd);
   }
+  if (q && !tree.children.length)
+    tree.innerHTML = '<div class="group-empty search-empty">🔍 没有匹配的分组 / Agent / 对话</div>';
 }
 
 function renderTop() {
   const a = agent(); if (!a) return;
   $('#agentTitle').textContent = a.emoji + ' ' + a.name + (conv() ? ' · ' + conv().title : '');
-  const sel = $('#providerSel');
-  sel.innerHTML = presets.map(p => '<option value="' + p.id + '"' + (p.id === a.providerId ? ' selected' : '') + '>' + esc(p.label) + '</option>').join('');
-  $('#modelInput').value = a.model;
-  const preset = presets.find(p => p.id === a.providerId);
-  $('#modelList').innerHTML = (preset ? preset.models : []).map(m => '<option value="' + esc(m) + '">').join('');
+  const preset = presets.find(p => p.id === a.providerId) || {};
+  $('#modelPickerBtn').innerHTML = '<span class="vendor-badge" style="--vc:' + esc(preset.color || '#8e8e93') + '">' +
+    esc(preset.icon || '🤖') + '</span><span class="model-picker-name">' + esc(a.model) + '</span><span aria-hidden="true">›</span>';
 }
 
 function bubbleEl(role, html, a) {
@@ -628,6 +631,90 @@ function agentAvatarPicker() {
   showPicker();
 }
 
+
+/* ---------- API / model selection: single entry -> type -> vendor -> model+key ---------- */
+async function apiModal(view, presetId) {
+  keysInfo = await window.api.getKeys();
+  const badge = p => '<span class="vendor-badge" style="--vc:' + esc(p.color || '#8e8e93') + '">' + esc(p.icon || '🤖') + '</span>';
+  const statusDot = p => (p.noKey || p.id === 'ollama' || keysInfo.keys[p.id])
+    ? '<span class="api-dot on" data-tip="已可用"></span>' : '<span class="api-dot" data-tip="未填 Key"></span>';
+  const vendorCard = p => '<button type="button" class="vendor-card" data-vendor="' + p.id + '" data-tip="' +
+    esc(p.label) + '">' + badge(p) + '<span class="vendor-name">' + esc(p.vendor || p.label) + '</span>' +
+    (p.free ? '<span class="free-badge">免费</span>' : '') + statusDot(p) + '</button>';
+  const wireCards = () => document.querySelectorAll('[data-vendor]').forEach(b =>
+    b.onclick = () => apiModal('detail', b.dataset.vendor));
+  if (view === 'types') {
+    openModal('API',
+      '<div class="api-types">' +
+      '<button type="button" class="api-type free-channel" data-api-type="free" data-tip="免费领取通道：免 Key 通道与可免费领 Key 的厂商">' +
+        '<span class="api-type-ico">🎁</span><strong>免费领取通道</strong><span class="free-badge">免费</span></button>' +
+      '<button type="button" class="api-type" data-api-type="vendor" data-tip="大模型厂商：OpenAI、Anthropic、Google、DeepSeek 等">' +
+        '<span class="api-type-ico">🧠</span><strong>大模型厂商</strong></button>' +
+      '<button type="button" class="api-type" data-api-type="custom" data-tip="自定义 OpenAI 兼容接口与演示模式">' +
+        '<span class="api-type-ico">🛠</span><strong>自定义</strong></button></div>' +
+      '<div class="modal-actions"><button id="apiBack">‹ 返回设置</button></div>');
+    document.querySelectorAll('[data-api-type]').forEach(b => b.onclick = () => apiModal(b.dataset.apiType));
+    $('#apiBack').onclick = settingsModal;
+    return;
+  }
+  if (view === 'free' || view === 'vendor' || view === 'custom') {
+    const list = presets.filter(p => view === 'free' ? p.channel === 'free'
+      : view === 'custom' ? p.channel === 'custom' : (p.channel === 'vendor' || p.id === 'gemini'));
+    openModal(view === 'free' ? '🎁 免费领取通道' : view === 'vendor' ? '🧠 大模型厂商' : '🛠 自定义',
+      '<div class="vendor-grid">' + list.map(vendorCard).join('') + '</div>' +
+      '<div class="modal-actions"><button id="apiBack">‹ 返回类型</button></div>');
+    wireCards();
+    $('#apiBack').onclick = () => apiModal('types');
+    return;
+  }
+  const p = presets.find(x => x.id === presetId); if (!p) return apiModal('types');
+  const a = agent();
+  const ps = state.providerSettings[p.id] || {};
+  const curModel = a.providerId === p.id ? a.model : (p.models[0] || '');
+  openModal(p.vendor || p.label,
+    '<div class="api-detail-head">' + badge(p) + '<strong>' + esc(p.label) + '</strong>' +
+    (p.free ? '<span class="free-badge">免费</span>' : '') + statusDot(p) +
+    '<button type="button" id="apiInfoBtn" class="api-info" data-tip="展开详情" aria-expanded="false">ⓘ</button></div>' +
+    '<div id="apiDetail" class="api-detail" hidden>' +
+    (p.note ? '<p class="note">' + esc(p.note) + '</p>' : '<p class="note">Key 只保存在本机，不上传、不进仓库。</p>') +
+    '<p class="note">Base URL</p><input id="apiBase" value="' + esc(ps.baseUrl || p.baseUrl) + '">' +
+    (p.id === 'ollama' ? '<p class="note"><button id="ollamaCheck" type="button">🔍 检测本地 Ollama</button> <span id="ollamaResult"></span></p>' : '') +
+    '</div>' +
+    '<div class="field"><label>模型</label><div class="model-chips">' +
+    p.models.map(m => '<button type="button" class="model-chip' + (m === curModel ? ' sel' : '') +
+      '" data-model="' + esc(m) + '">' + esc(m) + '</button>').join('') + '</div>' +
+    '<input id="apiModel" value="' + esc(curModel) + '" placeholder="模型名（可手动输入）"></div>' +
+    (p.noKey || p.id === 'ollama'
+      ? '<div class="field"><label>API Key</label><input type="text" value="无需 Key" disabled></div>'
+      : '<div class="field"><label>API Key</label><input id="apiKey" type="password" placeholder="粘贴 API Key（只存本机）" value="' +
+        esc(keysInfo.keys[p.id] || '') + '"></div>') +
+    '<div class="modal-actions">' +
+    (p.keyUrl ? '<a class="api-key-link" href="' + esc(p.keyUrl) + '" target="_blank" rel="noreferrer">' +
+      (p.channel === 'free' ? '🎁 免费领 Key ↗' : '获取 API Key ↗') + '</a>' : '') +
+    '<button id="apiBack">‹ 返回</button><button id="apiSave" class="primary">保存并使用</button></div>');
+  $('#apiInfoBtn').onclick = e => { const d = $('#apiDetail'); d.hidden = !d.hidden;
+    e.currentTarget.setAttribute('aria-expanded', String(!d.hidden)); };
+  document.querySelectorAll('[data-model]').forEach(b => b.onclick = () => {
+    $('#apiModel').value = b.dataset.model;
+    document.querySelectorAll('[data-model]').forEach(x => x.classList.toggle('sel', x === b)); });
+  const oc = $('#ollamaCheck');
+  if (oc) oc.onclick = async () => { const out = $('#ollamaResult'); out.textContent = '检测中…';
+    const r = await window.api.checkOllama(($('#apiBase').value || 'http://localhost:11434').trim());
+    out.textContent = r.ok ? (r.models.length ? '✅ 已连接：' + r.models.join('、') : '✅ 已运行，未下载模型：ollama pull qwen2.5:1.5b')
+      : '❌ 未检测到（' + r.error + '），先到 ollama.com 安装打开'; };
+  $('#apiBack').onclick = () => apiModal(p.channel === 'free' ? 'free' : p.channel);
+  $('#apiSave').onclick = async () => {
+    const keys = Object.assign({}, keysInfo.keys);
+    const keyEl = $('#apiKey'); if (keyEl) keys[p.id] = keyEl.value.trim();
+    await window.api.saveKeys(keys);
+    state.providerSettings[p.id] = { baseUrl: $('#apiBase').value.trim() };
+    a.providerId = p.id; a.model = $('#apiModel').value.trim() || p.models[0] || '';
+    if (p.id === 'pollinations') a.toolsEnabled = false;
+    await save(); closeModal(); renderAll();
+    toast('已切换到 ' + (p.vendor || p.label) + ' · ' + a.model);
+  };
+}
+
 async function settingsModal() {
   keysInfo = await window.api.getKeys();
   const ws = await window.api.workspacePath();
@@ -645,21 +732,10 @@ async function settingsModal() {
       esc(me ? '@' + me.username + ' · 本地账号，点击管理' : '访客模式 · 点击登录本地账号') +
       '</small></span><span class="ac-chev">›</span></button>' +
     '<div class="section-title">API</div>' +
-    '<p class="note">Key 只保存在本机' + (window.api.isWeb ? '浏览器 localStorage 里，不上传任何服务器（网页版无后端）；请勿在公用电脑保存 Key'
-      : keysInfo.encrypted ? '（已用系统钥匙串加密）' : '（⚠️ 当前系统无可用钥匙串，Key 以 base64 存于本机，请注意）') +
-    '，不会上传、不会进仓库。Agent 工作区：<code>' + esc(ws) + '</code></p>' +
-    '<p class="note">🆓 <strong>免费怎么用</strong>：<strong>免费通道（默认）</strong>免注册免 Key、下载直接聊，但限流（间隔约 45 秒、约 100 次/天、可能排队、无可用性保障）；<strong>Ollama 本地</strong>长期真正免费、离线不限量（装 Ollama + 下载小模型，下方有检测按钮）；想要更强模型再免费领 Key：<strong>Gemini</strong> 最强（免费档数据会被用于改进产品，敏感内容慎用）、<strong>Groq</strong> 最快、<strong>OpenRouter</strong> 免费模型最多。本应用不内置共享 Key（会被滥用封禁），免费通道走匿名额度。</p>' +
-    presets.filter(p => p.kind !== 'mock').map(p => {
-      const ps = state.providerSettings[p.id] || {};
-      return '<div class="provider-row"><strong>' + esc(p.label) + (p.free ? ' <span class="free-badge">免费</span>' : '') +
-        (p.keyUrl ? ' <a href="' + esc(p.keyUrl) + '" target="_blank" rel="noreferrer">免费领 Key ↗</a>' : '') + '</strong>' +
-        (p.noKey || p.id === 'ollama'
-          ? '<input data-key="' + p.id + '" type="text" placeholder="无需 Key" value="" disabled>'
-          : '<input data-key="' + p.id + '" type="password" placeholder="API Key" value="' + esc(keysInfo.keys[p.id] || '') + '">') +
-        '<input data-base="' + p.id + '" placeholder="Base URL" value="' + esc(ps.baseUrl || p.baseUrl) + '"></div>' +
-        (p.note ? '<p class="note provider-note">' + esc(p.note) + '</p>' : '') +
-        (p.id === 'ollama' ? '<p class="note provider-note"><button id="ollamaCheck" type="button">🔍 检测本地 Ollama</button> <span id="ollamaResult"></span></p>' : '');
-    }).join('') +
+    '<button type="button" id="apiEntry" class="avatar-entry" data-tip="API：点击选择类型——免费领取通道、大模型厂商或自定义">' +
+    '<span class="avatar-entry-ico">🔌</span><span class="picker-meta"><strong>API</strong></span>' +
+    '<span class="api-count-badge" data-tip="已配置 Key 的厂商数">' +
+    presets.filter(p => keysInfo.keys[p.id]).length + '</span><span class="ac-chev">›</span></button>' +
     '<div class="row"><div class="field"><label>工具调用上限 (次/轮)</label><input id="setMax" type="number" min="1" max="20" value="' + state.maxIterations + '"></div></div>' +
     '<div class="section-title">外观自定义</div>' +
     '<div class="field"><label>主题</label>' + seg('uiTheme', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']], ui.themeMode) + '</div>' +
@@ -686,6 +762,7 @@ async function settingsModal() {
     '<div class="modal-actions"><button id="setExport">导出设置 (无 Key)</button><button id="setImport">导入设置</button>' +
     '<button id="setCancel">取消</button><button id="setOk" class="primary">保存</button></div>');
   $('#settingsAccountEntry').onclick = accountModal;
+  $('#apiEntry').onclick = () => apiModal('types');
   $('#agentAvatarEntry').onclick = agentAvatarPicker;
   const refreshUi = () => { applyUi(); save(); };
   const segWire = (id, key) => document.querySelectorAll('#' + id + ' button').forEach(b => b.onclick = () => {
@@ -729,13 +806,8 @@ async function settingsModal() {
     inp.click();
   };
   $('#setOk').onclick = async () => {
-    const keys = {};
-    document.querySelectorAll('[data-key]').forEach(i => keys[i.dataset.key] = i.value.trim());
-    document.querySelectorAll('[data-base]').forEach(i => {
-      state.providerSettings[i.dataset.base] = { baseUrl: i.value.trim() };
-    });
     state.maxIterations = Math.min(20, Math.max(1, parseInt($('#setMax').value) || 8));
-    await window.api.saveKeys(keys); await save(); closeModal(); toast('设置已保存');
+    await save(); closeModal(); toast('设置已保存');
   };
 }
 
@@ -780,9 +852,7 @@ $('#themeBtn').onclick = () => { const order = ['auto', 'light', 'dark'];
 $('#accountBtn').onclick = accountModal;
 $('#topAccountBtn').onclick = accountModal;
 $('#search').addEventListener('input', renderTree);
-$('#providerSel').onchange = e => { const a = agent(); a.providerId = e.target.value;
-  const p = presets.find(x => x.id === a.providerId); if (p && p.models[0]) a.model = p.models[0]; save(); renderAll(); };
-$('#modelInput').onchange = e => { agent().model = e.target.value.trim(); save(); renderTree(); };
+$('#modelPickerBtn').onclick = () => apiModal('types');
 $('#exportBtn').onclick = async () => {
   const c = conv(); if (!c) return toast('当前没有对话');
   const mdText = '# ' + c.title + '\n\n' + c.messages.map(m =>
