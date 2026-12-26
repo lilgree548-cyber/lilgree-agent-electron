@@ -87,10 +87,11 @@ function renderTree() {
       ad.className = 'agent' + (a.id === state.activeAgentId ? ' active' : '');
       ad.innerHTML = '<div class="avatar" style="background:' + esc(a.color) + '">' + esc(a.emoji) + '</div>' +
         '<div style="min-width:0"><div class="nm">' + esc(a.name) + '</div><div class="md">' + esc(a.model) + '</div></div>' +
-        '<div class="ops"><button data-act="edit" title="编辑 Agent">✎</button><button data-act="del" title="删除 Agent">🗑</button></div>';
+        '<div class="ops"><button data-act="new-conv" title="新对话 (Ctrl+N)">＋</button><button data-act="edit" title="编辑 Agent">✎</button><button data-act="del" title="删除 Agent">🗑</button></div>';
       ad.onclick = e => { if (e.target.closest('.ops')) return; state.activeAgentId = a.id;
         const first = state.conversations.find(c => c.agentId === a.id); state.activeConvId = first ? first.id : null;
         save(); renderAll(); };
+      ad.querySelector('[data-act=new-conv]').onclick = () => { state.activeAgentId = a.id; newConversation(); };
       ad.querySelector('[data-act=edit]').onclick = () => agentModal(a);
       ad.querySelector('[data-act=del]').onclick = () => {
         if (state.agents.length <= 1) return toast('至少保留一个 Agent');
@@ -582,7 +583,6 @@ document.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; $('#
   if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
 $('#stopBtn').onclick = () => { if (streaming) window.api.stopChat(streaming.runId); };
 $('#input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-$('#newChatBtn').onclick = newConversation;
 $('#newAgentBtn').onclick = () => agentModal(null);
 $('#newGroupBtn').onclick = () => promptModal('新建分组', '新分组', v => { state.groups.push({ id: uid(), name: v }); save(); renderTree(); });
 $('#settingsBtn').onclick = settingsModal;
