@@ -76,7 +76,7 @@ function renderTree() {
     if (q && !agents.length) continue;
     const gd = document.createElement('div'); gd.className = 'group';
     gd.innerHTML = '<div class="group-head"><span>' + esc(g.name) + '</span><span class="sp"></span>' +
-      '<button data-act="rename-group" title="重命名分组">✎</button><button data-act="del-group" title="删除分组">🗑</button></div>';
+      '<button data-act="rename-group" data-tip="重命名这个分组">✎</button><button data-act="del-group" data-tip="删除这个分组（Agent 移到未分组）">🗑</button></div>';
     gd.querySelector('[data-act=rename-group]').onclick = () => promptModal('重命名分组', g.name, v => { g.name = v; save(); renderTree(); });
     gd.querySelector('[data-act=del-group]').onclick = () => {
       if (state.agents.some(a => a.groupId === g.id)) return toast('分组里还有 Agent，先移走或删除它们');
@@ -87,7 +87,7 @@ function renderTree() {
       ad.className = 'agent' + (a.id === state.activeAgentId ? ' active' : '');
       ad.innerHTML = '<div class="avatar" style="background:' + esc(a.color) + '">' + esc(a.emoji) + '</div>' +
         '<div style="min-width:0"><div class="nm">' + esc(a.name) + '</div><div class="md">' + esc(a.model) + '</div></div>' +
-        '<div class="ops"><button data-act="new-conv" title="新对话 (Ctrl+N)">＋</button><button data-act="edit" title="编辑 Agent">✎</button><button data-act="del" title="删除 Agent">🗑</button></div>';
+        '<div class="ops"><button data-act="new-conv" data-tip="与这个 Agent 开始新对话（Ctrl/⌘+N）">＋</button><button data-act="edit" data-tip="编辑 Agent：名称、人设、模型与工具">✎</button><button data-act="del" data-tip="删除这个 Agent 及其对话">🗑</button></div>';
       ad.onclick = e => { if (e.target.closest('.ops')) return; state.activeAgentId = a.id;
         const first = state.conversations.find(c => c.agentId === a.id); state.activeConvId = first ? first.id : null;
         save(); renderAll(); };
@@ -105,7 +105,7 @@ function renderTree() {
         for (const c of state.conversations.filter(c => c.agentId === a.id && (!q || c.title.toLowerCase().includes(q)))) {
           const cd = document.createElement('div');
           cd.className = 'conv' + (c.id === state.activeConvId ? ' active' : '');
-          cd.innerHTML = '<span class="t">💬 ' + esc(c.title) + '</span><button title="重命名">✎</button><button title="删除">🗑</button>';
+          cd.innerHTML = '<span class="t">💬 ' + esc(c.title) + '</span><button data-tip="重命名对话">✎</button><button data-tip="删除这条对话">🗑</button>';
           cd.onclick = e => { if (e.target.tagName === 'BUTTON') return;
             state.activeAgentId = a.id; state.activeConvId = c.id; save(); renderAll(); };
           const [ren, del] = cd.querySelectorAll('button');
@@ -201,9 +201,8 @@ function renderAccountCard() {
   const u = account.current;
   const top = $('#topAccountBtn'); if (top) top.innerHTML = avatarHtml(u);
   btn.innerHTML = avatarHtml(u) + '<div style="min-width:0"><div class="ac-name">' +
-    esc(u ? u.displayName : '访客模式') + '</div><div class="ac-sub">' +
-    esc(u ? '@' + u.username + ' · 本地账号' : '点击登录 / 注册（可选）') +
-    '</div></div><span class="ac-chev">›</span>';
+    esc(u ? u.displayName : '访客模式') + '</div></div><span class="ac-chev">›</span>';
+  btn.setAttribute('data-tip', u ? '@' + u.username + ' · 本地账号，点击管理账号' : '点击登录 / 注册（可选，数据只存本机）');
 }
 function renderAll() { applyUi(); renderAccountCard(); renderTree(); renderTop(); renderMessages(); }
 
@@ -224,7 +223,7 @@ function renderAttachChips() {
       : '<div class="fi">' + (a.kind === 'pdf' ? '📕' : '📄') + '</div>') +
     '<div style="min-width:0"><div class="fn">' + esc(a.name) + '</div>' +
     '<div class="fs">' + ATT.fmtSize(a.size) + (a.truncated ? ' · 已截断' : '') + '</div></div>' +
-    '<button class="rm" data-rm="' + i + '" title="移除">✕</button></div>').join('');
+    '<button class="rm" data-rm="' + i + '" data-tip="移除这个附件">✕</button></div>').join('');
   box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
     pendingAttachments.splice(+b.dataset.rm, 1); renderAttachChips(); });
 }
@@ -473,8 +472,8 @@ async function settingsModal() {
     '<div class="section-title">外观自定义</div>' +
     '<div class="field"><label>主题</label>' + seg('uiTheme', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']], ui.themeMode) + '</div>' +
     '<div class="field"><label>强调色</label><div class="swatches">' +
-      ACCENTS.map(c => '<button class="swatch' + (c === ui.accent ? ' sel' : '') + '" data-accent="' + c + '" style="background:' + c + '" title="' + c + '"></button>').join('') +
-      '<input id="uiAccentCustom" type="color" value="' + esc(ui.accent) + '" title="自定义颜色" style="width:44px"></div></div>' +
+      ACCENTS.map(c => '<button class="swatch' + (c === ui.accent ? ' sel' : '') + '" data-accent="' + c + '" style="background:' + c + '" data-tip="主题色 ' + c + '"></button>').join('') +
+      '<input id="uiAccentCustom" type="color" value="' + esc(ui.accent) + '" data-tip="自定义主题颜色" style="width:44px"></div></div>' +
     '<div class="row"><div class="field"><label>字号 <span id="uiFontV">' + ui.fontSize + 'px</span></label>' +
       '<input id="uiFont" type="range" min="13" max="17" step="0.5" value="' + ui.fontSize + '"></div>' +
     '<div class="field"><label>侧边栏宽度 <span id="uiSideV">' + ui.sidebarWidth + 'px</span></label>' +
@@ -627,4 +626,43 @@ document.addEventListener('keydown', e => {
     state.freeChannelAdded = true; save();
   }
   renderAll();
+})();
+
+// ---- Custom hover tooltips: show after mouse stops 1s (Apple-style, no native title) ----
+(function initTooltips() {
+  const tip = document.createElement('div');
+  tip.id = 'tooltip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+  document.body.appendChild(tip);
+  let timer = null, current = null;
+  const hide = () => { clearTimeout(timer); timer = null; current = null; tip.hidden = true; tip.classList.remove('show'); };
+  const textOf = el => {
+    let t = el.getAttribute('data-tip');
+    if (!t && el.title) { t = el.title; el.setAttribute('data-tip', t); el.removeAttribute('title'); }
+    return t;
+  };
+  const show = el => {
+    const t = textOf(el); if (!t) return;
+    tip.textContent = t; tip.hidden = false;
+    const r = el.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+    const x = Math.min(Math.max(8, r.left + r.width / 2 - tw / 2), innerWidth - tw - 8);
+    let y = r.top - th - 10; if (y < 8) y = r.bottom + 10;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    requestAnimationFrame(() => tip.classList.add('show'));
+  };
+  document.addEventListener('mousemove', e => {
+    const el = e.target.closest && e.target.closest('[data-tip],[title]');
+    if (!el || !textOf(el)) { hide(); return; }
+    if (el !== current) { hide(); current = el; }
+    clearTimeout(timer); tip.hidden = true; tip.classList.remove('show');
+    timer = setTimeout(() => { if (current === el) show(el); }, 1000);
+  }, true);
+  document.addEventListener('mouseleave', hide, true);
+  document.addEventListener('click', hide, true);
+  document.addEventListener('keydown', hide, true);
+  addEventListener('scroll', hide, true);
+  document.addEventListener('focusin', e => {
+    const el = e.target.closest && e.target.closest('[data-tip]');
+    if (el) { current = el; clearTimeout(timer); timer = setTimeout(() => show(el), 1000); }
+  });
+  document.addEventListener('focusout', hide, true);
 })();
