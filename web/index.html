@@ -39,9 +39,16 @@
         <div id="attachChips" hidden></div>
         <textarea id="input" rows="2" placeholder="给 Agent 发消息…（可拖放 / 粘贴图片和文件）"></textarea>
         <div class="composer-bar">
-          <button id="attachBtn" class="attach-btn" title="添加附件（图片 / PDF / 文本 / 代码）">＋</button>
+          <span class="attach-wrap">
+            <button id="attachBtn" class="attach-btn" title="上传文件或图片" aria-label="上传文件或图片" aria-haspopup="menu" aria-expanded="false">＋</button>
+            <span id="attachMenu" class="attach-menu" role="menu" hidden>
+              <button id="uploadFileBtn" role="menuitem">📄 上传文件</button>
+              <button id="uploadImageBtn" role="menuitem">🖼 上传图片</button>
+            </span>
+          </span>
           <input id="fileInput" type="file" multiple hidden
-            accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.csv,.tsv,.json,.xml,.html,.css,.js,.ts,.py,.java,.c,.cpp,.go,.rs,.sh,.yml,.yaml,.toml,.log,.sql">
+            accept=".pdf,.txt,.md,.csv,.tsv,.json,.xml,.html,.css,.js,.ts,.py,.java,.c,.cpp,.go,.rs,.sh,.yml,.yaml,.toml,.log,.sql">
+          <input id="imageInput" type="file" multiple hidden accept="image/png,image/jpeg,image/webp,image/gif">
           <select id="providerSel" title="供应商"></select>
           <input id="modelInput" list="modelList" title="模型" placeholder="模型名">
           <datalist id="modelList"></datalist>
@@ -50,7 +57,7 @@
           <button id="sendBtn" class="primary send-round" title="发送 (Enter)">↑</button>
         </div>
       </div>
-      <div class="composer-hint">Enter 发送 · Shift+Enter 换行 · ＋/拖放/粘贴添加附件 · 免费通道纯文本（图片请切 Gemini/OpenAI/Claude）</div>
+      <div class="composer-hint">Enter 发送 · Shift+Enter 换行 · ＋上传文件或图片 · 也可拖放/粘贴 · 免费通道纯文本（图片请切 Gemini/OpenAI/Claude）</div>
     </div>
   </main>
 </div>

@@ -238,3 +238,16 @@ body.bubble-outline .msg.assistant .bubble{border:1.5px solid var(--border)}
 
 /* Account/settings modal inputs: neutral focus, never blue */
 #modal input:focus,#modal textarea:focus,#modal select:focus{border-color:rgba(127,127,127,.38);box-shadow:0 0 0 3px rgba(127,127,127,.13);outline:none!important}
+
+/* Upload (+) menu */
+.attach-wrap{position:relative;display:inline-flex}
+.attach-btn{width:36px;height:36px;border-radius:50%;padding:0;font-size:19px;line-height:1;
+  display:grid;place-items:center;background:rgba(127,127,127,.1);border:none;color:var(--muted)}
+.attach-btn:hover{color:var(--text);background:rgba(127,127,127,.18)}
+.attach-menu{position:absolute;left:0;bottom:calc(100% + 10px);z-index:40;display:flex;flex-direction:column;
+  min-width:168px;padding:6px;border-radius:16px;background:var(--card);border:1px solid var(--border);
+  box-shadow:var(--shadow-lg);animation:rise .16s ease}
+.attach-menu[hidden]{display:none}
+.attach-menu button{border:none;background:transparent;text-align:left;padding:10px 12px;border-radius:11px;
+  font-size:14px;box-shadow:none;white-space:nowrap}
+.attach-menu button:hover{background:rgba(127,127,127,.11);transform:none;box-shadow:none}

@@ -560,8 +560,16 @@ async function settingsModal() {
 
 /* ---------- Events ---------- */
 $('#sendBtn').onclick = send;
-$('#attachBtn').onclick = () => $('#fileInput').click();
-$('#fileInput').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+const attachMenu = $('#attachMenu');
+function closeAttachMenu() { attachMenu.hidden = true; $('#attachBtn').setAttribute('aria-expanded', 'false'); }
+$('#attachBtn').onclick = e => { e.stopPropagation(); const open = attachMenu.hidden;
+  attachMenu.hidden = !open; $('#attachBtn').setAttribute('aria-expanded', String(open)); };
+$('#uploadFileBtn').onclick = () => { closeAttachMenu(); $('#fileInput').click(); };
+$('#uploadImageBtn').onclick = () => { closeAttachMenu(); $('#imageInput').click(); };
+document.addEventListener('click', e => { if (!attachMenu.hidden && !e.target.closest('.attach-wrap')) closeAttachMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAttachMenu(); });
+for (const id of ['#fileInput', '#imageInput'])
+  $(id).addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
 $('#input').addEventListener('paste', e => {
   const files = [...(e.clipboardData || {}).files || []];
   if (files.length) { e.preventDefault(); addFiles(files); }
