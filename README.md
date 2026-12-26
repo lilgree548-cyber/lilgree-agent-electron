@@ -56,7 +56,14 @@
 |---|---|---|---|
 | **Google Gemini** ⭐推荐 | 免费档最强，`gemini-2.5-flash` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | Flash 模型每日免费额度；⚠️ 免费档数据会被 Google 用于改进产品，敏感内容慎用 |
 | **Groq** | 速度最快，`openai/gpt-oss-120b` | [console.groq.com/keys](https://console.groq.com/keys) | 免费档有每分钟/每日请求上限，超限稍等即可 |
-| **OpenRouter** | 免费模型最多，`openrouter/free` 路由 | [openrouter.ai/keys](https://openrouter.ai/keys) | 只用带 `:free` 的模型才不花钱，约 20 次/分钟、50 次/天；免费名单会轮换，失效去 [openrouter.ai/models](https://openrouter.ai/models) 筛 Free 换新模型 ID 填到顶部模型框 |
+| **OpenRouter** | 免费模型最多，`openrouter/free` 路由 | [openrouter.ai/keys](https://openrouter.ai/keys) | 只用带 `:free` 的模型才不花钱，约 20 次/分钟、50 次/天；免费名单会轮换 |
+| **LLM7.io** | 免 Key 备用通道（主通道限流自动切换） | [dash.llm7.io](https://dash.llm7.io) | 匿名额度按 IP 共享可能已满，免费 token 提额；第三方中转慎发敏感内容 |
+| **SambaNova** | `gpt-oss-120b` | [cloud.sambanova.ai/apis](https://cloud.sambanova.ai/apis) | 免费约 20 次/天/模型、200K tokens/天 |
+| **智谱 GLM** | `glm-4.7-flash` 输入输出免费 | [open.bigmodel.cn](https://open.bigmodel.cn/usercenter/apikeys) | 200K 上下文，免费档并发受限 |
+| **硅基流动** | 部分小模型 0 元 | [cloud.siliconflow.cn](https://cloud.siliconflow.cn/account/ak) | 以官网价目页为准 |
+| **阿里云百炼** | 新人免费额度 | [bailian.console.aliyun.com](https://bailian.console.aliyun.com) | 多模型各约 100 万 tokens，需实名 |
+| **Cloudflare Workers AI** | 每天 10,000 Neurons | [dash.cloudflare.com](https://dash.cloudflare.com) | Base URL 需填账户 ID |
+| **Mistral** | Experiment 实验免费档 | [console.mistral.ai](https://console.mistral.ai/api-keys) | 限流较严，以官网条款为准 |
 
 额度与模型名单以各官网为准、会变动；模型 ID 都能在应用顶部模型框里改。
 

@@ -638,11 +638,12 @@ async function apiModal(view, presetId) {
   const badge = p => '<span class="vendor-badge" style="--vc:' + esc(p.color || '#8e8e93') + '">' + esc(p.icon || '🤖') + '</span>';
   const statusDot = p => (p.noKey || p.id === 'ollama' || keysInfo.keys[p.id])
     ? '<span class="api-dot on" data-tip="已可用"></span>' : '<span class="api-dot" data-tip="未填 Key"></span>';
-  const vendorCard = p => '<button type="button" class="vendor-card" data-vendor="' + p.id + '" data-tip="' +
+  const vendorCard = p => '<div class="vendor-card" role="button" tabindex="0" data-vendor="' + p.id + '" data-tip="' +
     esc(p.label) + '">' + badge(p) + '<span class="vendor-name">' + esc(p.vendor || p.label) + '</span>' +
-    (p.free ? '<span class="free-badge">免费</span>' : '') + statusDot(p) + '</button>';
+    (p.free ? '<span class="free-badge">免费</span>' : '') + statusDot(p) +
+    (p.keyUrl ? '<a class="vendor-api-link" href="' + esc(p.keyUrl) + '" target="_blank" rel="noreferrer" data-tip="跳转 API 接口 / 领取 Key" aria-label="跳转 API 接口">↗</a>' : '') + '</div>';
   const wireCards = () => document.querySelectorAll('[data-vendor]').forEach(b =>
-    b.onclick = () => apiModal('detail', b.dataset.vendor));
+    b.onclick = e => { if (e.target.closest('a')) return; apiModal('detail', b.dataset.vendor); });
   if (view === 'types') {
     openModal('API',
       '<div class="api-types">' +

@@ -70,7 +70,7 @@ test('presets cover required providers', () => {
 test('vendor badges, channels and free channel grouping', () => {
   for (const p of PRESETS) assert.ok(p.icon && p.vendor && p.channel && p.color, p.id);
   assert.deepStrictEqual(PRESETS.filter(p => p.channel === 'free').map(p => p.id),
-    ['pollinations', 'gemini', 'groq', 'openrouter', 'ollama']);
+    ['pollinations', 'gemini', 'groq', 'openrouter', 'llm7', 'sambanova', 'zhipu', 'siliconflow', 'bailian', 'cloudflare', 'mistral', 'ollama']);
   for (const id of ['openai', 'anthropic', 'deepseek', 'xai', 'moonshot']) {
     const p = PRESETS.find(x => x.id === id);
     assert.strictEqual(p.channel, 'vendor', id); assert.ok(p.keyUrl && p.models.length, id);

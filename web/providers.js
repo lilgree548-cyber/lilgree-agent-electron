@@ -6,11 +6,19 @@ const ATTACHMENTS_LIB = (typeof require === 'function' && typeof module === 'obj
   : (typeof self !== 'undefined' ? self.LilGreeAttachments : null);
 
 const PRESETS = [
-  { id: 'pollinations', icon: '🆓', vendor: '免费通道', channel: 'free', color: '#30d158', label: '免费通道 · 免Key直接用 🆓', kind: 'pollinations', baseUrl: 'https://text.pollinations.ai', models: ['openai-fast'], free: true, noKey: true, noTools: true, note: '下载即用、无需注册和 Key（Pollinations 匿名免费通道）。限流：同一时间 1 个请求、两次间隔至少约 45 秒、每天最多约 100 次、回复较短，排队时可能等较久，且为尽力而为服务、无可用性保障。工具调用在此通道关闭。长期不限量请用本地 Ollama；想要更强模型可免费领 Gemini / Groq / OpenRouter 的 Key。' },
+  { id: 'pollinations', icon: '🆓', vendor: '免费通道', channel: 'free', color: '#30d158', label: '免费通道 · 免Key直接用 🆓', kind: 'freechain', baseUrl: 'https://text.pollinations.ai', models: ['openai-fast'], free: true, noKey: true, keyUrl: 'https://enter.pollinations.ai', noTools: true, note: '下载即用、无需注册和 Key（Pollinations 匿名免费通道）。限流：同一时间 1 个请求、两次间隔至少约 45 秒、每天最多约 100 次、回复较短，排队时可能等较久，且为尽力而为服务、无可用性保障。工具调用在此通道关闭。长期不限量请用本地 Ollama；想要更强模型可免费领 Gemini / Groq / OpenRouter 的 Key。' },
   { id: 'demo', icon: '🎮', vendor: '演示', channel: 'custom', color: '#8e8e93', label: '演示模式 (无需 Key)', kind: 'mock', baseUrl: '', models: ['gree-demo-1'], free: true, note: '离线演示，不联网、不花钱，先试界面和工具调用。' },
   { id: 'gemini', icon: '✦', vendor: 'Google', channel: 'free', color: '#4285f4', label: 'Google Gemini 🆓免费', kind: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'], free: true, keyUrl: 'https://aistudio.google.com/apikey', note: '免费档最强：AI Studio 免费领 Key、无需绑卡，Flash 模型有每日免费额度。注意：免费档数据会被 Google 用于改进产品，敏感内容慎用。' },
   { id: 'groq', icon: '⚡', vendor: 'Groq', channel: 'free', color: '#f55036', label: 'Groq 🆓免费', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', models: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'], free: true, keyUrl: 'https://console.groq.com/keys', note: '免费档速度最快：console.groq.com 免费领 Key、无需绑卡；免费额度有每分钟/每日请求上限（以官网为准），超限等一会儿即可。模型 ID 可在顶部模型框改。' },
   { id: 'openrouter', icon: '🧭', vendor: 'OpenRouter', channel: 'free', color: '#6467f2', label: 'OpenRouter 🆓免费模型', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', models: ['openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free', 'nvidia/nemotron-3-ultra-550b-a55b:free'], free: true, keyUrl: 'https://openrouter.ai/keys', note: '免费模型最多：openrouter.ai/keys 免费领 Key；只用带 :free 的模型或 openrouter/free 路由才不花钱，免费档约 20 次/分钟、50 次/天。免费名单会轮换，失效时去 openrouter.ai/models 筛 Free 换新 ID 填到模型框。' },
+  { id: 'llm7', icon: '7️⃣', vendor: 'LLM7.io', channel: 'free', color: '#ff9f0a', label: 'LLM7.io 免Key备用 🆓', kind: 'openai', baseUrl: 'https://api.llm7.io/v1', models: ['default'], free: true, noKey: true, keyUrl: 'https://dash.llm7.io', note: '免 Key 备用通道（默认免费通道限流时自动尝试）。匿名额度按 IP 共享、可能已满；到 dash.llm7.io 免费领 token 可提高额度。第三方中转，敏感内容慎用。' },
+  { id: 'sambanova', icon: '🦙', vendor: 'SambaNova', channel: 'free', color: '#e8590c', label: 'SambaNova 🆓免费', kind: 'openai', baseUrl: 'https://api.sambanova.ai/v1', models: ['gpt-oss-120b', 'Meta-Llama-3.3-70B-Instruct'], free: true, keyUrl: 'https://cloud.sambanova.ai/apis', note: '免费档无需绑卡：约 20 次/分钟、20 次/天/模型、200K tokens/天（2026-12 核实，以官网为准）。' },
+  { id: 'zhipu', icon: '🧠', vendor: '智谱 GLM', channel: 'free', color: '#3859ff', label: '智谱 GLM 🆓免费', kind: 'openai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4.7-flash', 'glm-4-flash-250414'], free: true, keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', note: '国内免费：GLM-4.7-Flash 输入/输出免费、200K 上下文（2026-12 官方定价页核实）；免费档并发受限。' },
+  { id: 'siliconflow', icon: '🌊', vendor: '硅基流动', channel: 'free', color: '#6c5ce7', label: '硅基流动 🆓免费模型', kind: 'openai', baseUrl: 'https://api.siliconflow.cn/v1', models: ['THUDM/GLM-Z1-9B-0414'], free: true, keyUrl: 'https://cloud.siliconflow.cn/account/ak', note: '国内平台，部分小模型标 0 元（2026-12 核实 14 款含向量/语音）；对话免费模型以官网价目页为准，额度耗尽需付费。' },
+  { id: 'bailian', icon: '☁️', vendor: '阿里云百炼', channel: 'free', color: '#ff6a00', label: '阿里云百炼 🆓新人免费', kind: 'openai', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-flash', 'qwen-plus'], free: true, keyUrl: 'https://bailian.console.aliyun.com', note: '新人免费额度：多模型各约 100 万 tokens（2026-12 核实，以控制台为准），需阿里云账号实名。' },
+  { id: 'cloudflare', icon: '🌩', vendor: 'Cloudflare', channel: 'free', color: '#f48120', label: 'Cloudflare Workers AI 🆓免费', kind: 'openai', baseUrl: 'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1', models: ['@cf/meta/llama-3.1-8b-instruct'], free: true, keyUrl: 'https://dash.cloudflare.com', note: '免费档每天 10,000 Neurons（2026-12 核实）。Base URL 里的 {account_id} 换成你的 Cloudflare 账户 ID，Key 用 Workers AI API Token。' },
+  { id: 'mistral', icon: '🇫🇷', vendor: 'Mistral', channel: 'free', color: '#ff7000', label: 'Mistral 🆓实验免费档', kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', models: ['mistral-small-latest'], free: true, keyUrl: 'https://console.mistral.ai/api-keys', note: '控制台开启 Experiment 免费档后可免费调用（限流较严、数据可能用于训练，以官网条款为准）。' },
+  { id: 'cerebras', icon: '🧠', vendor: 'Cerebras', channel: 'vendor', color: '#f15a29', label: 'Cerebras（试用额度）', kind: 'openai', baseUrl: 'https://api.cerebras.ai/v1', models: ['gpt-oss-120b'], keyUrl: 'https://cloud.cerebras.ai', note: '非长期免费：$5 试用额度、30 天过期且需绑卡（2026-12 核实），速度极快。' },
   { id: 'openai', icon: '◎', vendor: 'OpenAI', channel: 'vendor', color: '#10a37f', label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'], keyUrl: 'https://platform.openai.com/api-keys', keyUrl: 'https://platform.openai.com/api-keys' },
   { id: 'deepseek', icon: '🐋', vendor: 'DeepSeek', channel: 'vendor', color: '#4d6bfe', label: 'DeepSeek', kind: 'openai', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'], keyUrl: 'https://platform.deepseek.com/api_keys', keyUrl: 'https://platform.deepseek.com/api_keys' },
   { id: 'xai', icon: '𝕏', vendor: 'xAI', channel: 'vendor', color: '#111111', label: 'xAI Grok', kind: 'openai', baseUrl: 'https://api.x.ai/v1', models: ['grok-4', 'grok-3-mini'], keyUrl: 'https://console.x.ai', keyUrl: 'https://console.x.ai' },
@@ -43,11 +51,12 @@ function toOpenAI(messages) {
     return out;
   });
 }
-function openAIProvider(cfg) {
+function openAIProvider(cfg, fetchImpl) {
+  const doFetch = fetchImpl || fetch;
   return { async chat({ messages, tools, temperature, onToken, signal }) {
-    const res = await fetch(cfg.baseUrl.replace(/\/$/, '') + '/chat/completions', {
+    const res = await doFetch(cfg.baseUrl.replace(/\/$/, '') + '/chat/completions', {
       method: 'POST', signal,
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.apiKey },
+      headers: Object.assign({ 'content-type': 'application/json' }, cfg.apiKey ? { authorization: 'Bearer ' + cfg.apiKey } : {}),
       body: JSON.stringify({ model: cfg.model, messages: toOpenAI(messages), temperature, stream: true,
         stream_options: { include_usage: true },
         tools: tools.length ? tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) : undefined }),
@@ -310,7 +319,15 @@ function createProvider(preset, cfg, deps = {}) {
     case 'gemini': return geminiProvider(full);
     case 'ollama': return ollamaProvider(full);
     case 'pollinations': return pollinationsProvider(full, deps.fetch);
-    default: return openAIProvider(full);
+    case 'freechain': return { async chat(args) {
+      try { return await pollinationsProvider(full, deps.fetch).chat(args); }
+      catch (e) {
+        if (args.signal && args.signal.aborted) throw e;
+        if (args.onStatus) args.onStatus('免费主通道限流，自动切换备用免费通道 LLM7…');
+        try { return await openAIProvider({ baseUrl: 'https://api.llm7.io/v1', model: 'default', apiKey: '' }, deps.fetch).chat(Object.assign({}, args, { tools: [] })); }
+        catch (e2) { throw new Error(e.message + '（备用通道 LLM7 也不可用：' + String(e2.message || e2).slice(0, 160) + '）'); }
+      } } };
+    default: return openAIProvider(full, deps.fetch);
   }
 }
 const PROVIDERS_API = { PRESETS, createProvider, toOpenAI, safeJson, trimForPollinations, pollinationsError, checkOllama };

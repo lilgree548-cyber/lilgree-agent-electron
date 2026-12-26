@@ -412,3 +412,6 @@ body.compact .download-btn{padding:8px 12px}
 .model-picker-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:600}
 .search-empty{padding:18px 10px;text-align:center;color:var(--muted)}
 @media(max-width:640px){.api-types{grid-template-columns:1fr}.model-picker{max-width:150px}}
+
+.vendor-api-link{margin-left:auto;text-decoration:none;font-weight:700;padding:4px 8px;border-radius:999px;background:rgba(120,120,128,.14);color:inherit}
+.vendor-card{cursor:pointer}
