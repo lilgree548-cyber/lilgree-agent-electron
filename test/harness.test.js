@@ -165,6 +165,18 @@ test('local accounts: register/login, hashed password, no plaintext', () => {
   assert.strictEqual(accounts.login(store, 'gree', 'secret123').id, p.id);
   assert.ok(!('hash' in accounts.publicProfile(store.users[0])));
 });
+test('custom avatar: sanitize data URL, persists in public profile', () => {
+  const good = 'data:image/jpeg;base64,' + Buffer.from('fakejpeg').toString('base64');
+  assert.strictEqual(accounts.sanitizeAvatar(good), good);
+  assert.strictEqual(accounts.sanitizeAvatar('https://example.com/a.png'), null);
+  assert.strictEqual(accounts.sanitizeAvatar('data:text/html;base64,PHNjcmlwdD4='), null);
+  assert.strictEqual(accounts.sanitizeAvatar('data:image/png;base64,' + 'A'.repeat(400001)), null);
+  assert.strictEqual(accounts.sanitizeAvatar(null), null);
+  const store = { users: [], currentUserId: null };
+  const p = accounts.register(store, { username: 'ava', password: 'secret123', avatarDataUrl: good });
+  assert.strictEqual(p.avatarDataUrl, good);
+  assert.strictEqual(accounts.publicProfile(store.users[0]).avatarDataUrl, good);
+});
 test('local accounts: validation', () => {
   assert.match(accounts.validateCredentials('a', 'secret123'), /用户名/);
   assert.match(accounts.validateCredentials('gree', '123'), /密码/);

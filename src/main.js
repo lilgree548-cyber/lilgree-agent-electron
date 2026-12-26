@@ -85,6 +85,7 @@ ipcMain.handle('account:update', (_e, patch) => { const s = loadAccounts();
   if (patch.displayName) u.displayName = String(patch.displayName).trim().slice(0, 24) || u.displayName;
   if ('emoji' in patch) u.emoji = String(patch.emoji || '').slice(0, 4) || null;
   if (/^#[0-9a-f]{6}$/i.test(patch.color || '')) u.color = patch.color;
+  if ('avatarDataUrl' in patch) u.avatarDataUrl = accountsLib.sanitizeAvatar(patch.avatarDataUrl);
   saveAccounts(s); return { ok: true, ...accountView(s) }; });
 ipcMain.handle('keys:get', () => ({ keys: loadKeys(), encrypted: safeStorage.isEncryptionAvailable() }));
 ipcMain.handle('keys:save', (_e, keys) => saveKeys(keys));

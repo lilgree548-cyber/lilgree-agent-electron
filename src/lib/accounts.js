@@ -14,7 +14,15 @@ function validateCredentials(username, password) {
 function hashPassword(password, salt) {
   return crypto.scryptSync(String(password), salt, 64).toString('hex');
 }
-function createAccount({ username, password, displayName, emoji, color }) {
+/* Custom avatar: locally-cropped square image as data URL, stored only on
+   this device. Accept png/jpeg/webp, cap size so accounts.json stays small. */
+function sanitizeAvatar(v) {
+  if (!v) return null;
+  const s = String(v);
+  if (s.length > 400000) return null;
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : null;
+}
+function createAccount({ username, password, displayName, emoji, color, avatarDataUrl }) {
   const err = validateCredentials(username, password);
   if (err) throw new Error(err);
   const salt = crypto.randomBytes(16).toString('hex');
@@ -24,6 +32,7 @@ function createAccount({ username, password, displayName, emoji, color }) {
     displayName: String(displayName || username).trim().slice(0, 24),
     emoji: String(emoji || '').slice(0, 4) || null, // null -> initial letter avatar
     color: /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#0a84ff',
+    avatarDataUrl: sanitizeAvatar(avatarDataUrl),
     salt, hash: hashPassword(password, salt),
     createdAt: Date.now(),
   };
@@ -36,8 +45,8 @@ function verifyPassword(account, password) {
 }
 function publicProfile(account) {
   if (!account) return null;
-  const { id, username, displayName, emoji, color, createdAt } = account;
-  return { id, username, displayName, emoji, color, createdAt };
+  const { id, username, displayName, emoji, color, avatarDataUrl, createdAt } = account;
+  return { id, username, displayName, emoji, color, avatarDataUrl: sanitizeAvatar(avatarDataUrl), createdAt };
 }
 /* Pure store logic over {users:[], currentUserId} so it is unit-testable. */
 function register(store, input) {
@@ -57,4 +66,4 @@ function login(store, username, password) {
   store.currentUserId = account.id;
   return publicProfile(account);
 }
-module.exports = { validateCredentials, hashPassword, createAccount, verifyPassword, publicProfile, register, login };
+module.exports = { validateCredentials, hashPassword, createAccount, verifyPassword, publicProfile, register, login, sanitizeAvatar };

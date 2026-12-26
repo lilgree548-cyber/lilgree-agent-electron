@@ -20,8 +20,11 @@
   }
   const loadAccounts = () => { const s = read(LS.accounts, null);
     return (s && Array.isArray(s.users)) ? s : { users: [], currentUserId: null }; };
+  const sanitizeAvatar = v => (v && String(v).length <= 400000 &&
+    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(String(v))) ? String(v) : null;
   const pub = u => u ? { id: u.id, username: u.username, displayName: u.displayName,
-    emoji: u.emoji || null, color: u.color || '#0a84ff' } : null;
+    emoji: u.emoji || null, color: u.color || '#0a84ff',
+    avatarDataUrl: sanitizeAvatar(u.avatarDataUrl) } : null;
   const accountView = s => ({ current: pub(s.users.find(u => u.id === s.currentUserId)),
     users: s.users.map(pub) });
 
@@ -106,7 +109,7 @@
         return { ok: false, error: '用户名已被注册' };
       const salt = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
       const user = { id: Date.now().toString(36), username, displayName: displayName || username,
-        emoji: null, color: '#0a84ff', salt, hash: await hashPw(salt, password) };
+        emoji: null, color: '#0a84ff', avatarDataUrl: null, salt, hash: await hashPw(salt, password) };
       s.users.push(user); s.currentUserId = user.id; write(LS.accounts, s);
       return { ok: true, ...accountView(s) };
     },
@@ -126,6 +129,7 @@
       if (patch.displayName) u.displayName = String(patch.displayName).trim().slice(0, 24) || u.displayName;
       if ('emoji' in patch) u.emoji = String(patch.emoji || '').slice(0, 4) || null;
       if (/^#[0-9a-f]{6}$/i.test(patch.color || '')) u.color = patch.color;
+      if ('avatarDataUrl' in patch) u.avatarDataUrl = sanitizeAvatar(patch.avatarDataUrl);
       write(LS.accounts, s); return { ok: true, ...accountView(s) }; },
     checkOllama: async baseUrl => {
       try { return await P.checkOllama(baseUrl || 'http://localhost:11434'); }

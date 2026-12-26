@@ -338,3 +338,22 @@ body.compact .agent{padding:5px 10px 5px 6px;margin:4px 2px}
 .download-menu small{display:block;color:var(--muted);font-size:11.5px;line-height:1.35}
 .download-sep{height:1px;background:var(--border);margin:5px 8px}
 body.compact .download-btn{padding:8px 12px}
+
+/* Custom avatars (local upload, square crop) */
+.avatar-img{overflow:hidden;background:rgba(127,127,127,.15);padding:0}
+.avatar-img img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+.avatar-lg{width:56px;height:56px;font-size:26px}
+.account-hero .avatar-img{width:72px;height:72px}
+.empty-avatar{width:84px;height:84px;border-radius:50%;object-fit:cover;box-shadow:var(--shadow)}
+.avatar-edit{display:flex;align-items:center;gap:14px}
+.avatar-edit-btns{display:flex;gap:8px;flex-wrap:wrap}
+.avatar-edit-btns button{border-radius:999px;padding:7px 15px;font-size:13px}
+.crop-backdrop{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.42);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:grid;place-items:center}
+.crop-card{background:var(--card);border-radius:24px;box-shadow:var(--shadow-lg);
+  padding:22px 24px;width:min(340px,92vw);text-align:center;animation:rise .2s ease}
+.crop-card h3{margin:2px 0 4px;font-size:17px}
+.crop-card canvas{width:280px;height:280px;max-width:100%;border-radius:18px;cursor:grab;
+  touch-action:none;box-shadow:inset 0 0 0 1px var(--border);background:rgba(127,127,127,.12)}
+.crop-card canvas:active{cursor:grabbing}
+.crop-card input[type=range]{width:100%;margin:14px 0 2px}

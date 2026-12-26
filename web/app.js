@@ -76,7 +76,7 @@ function renderAgentRow(a, container, q, showGroup) {
   ad.className = 'agent' + (a.id === state.activeAgentId ? ' active' : '') + (a.pinned ? ' pinned' : '');
   ad.style.setProperty('--agent-tint', a.color || '#8e8e93');
   const grp = showGroup ? (state.groups.find(g => g.id === a.groupId) || {}).name : null;
-  ad.innerHTML = '<div class="avatar" style="background:' + esc(a.color) + '">' + esc(a.emoji) + '</div>' +
+  ad.innerHTML = agentAvatarHtml(a) +
     '<div style="min-width:0"><div class="nm">' + esc(a.name) + (a.pinned ? ' <span class="pin-mark" title="已置顶">📌</span>' : '') + '</div>' +
     '<div class="md">' + esc(grp ? grp + ' · ' + a.model : a.model) + '</div></div>' +
     '<div class="ops"><button data-act="pin" class="' + (a.pinned ? 'pin-on' : '') + '" data-tip="' +
@@ -166,7 +166,7 @@ function bubbleEl(role, html, a) {
   const u = account.current;
   d.innerHTML = (role === 'user'
     ? avatarHtml(u || { emoji: '🧑', color: '#30d158' })
-    : '<div class="avatar" style="background:' + esc(a ? a.color : '#0a84ff') + '">' + esc(a ? a.emoji : '🤖') + '</div>')
+    : agentAvatarHtml(a || { emoji: '🤖', color: '#0a84ff' }))
     + '<div class="bubble">' + html + '</div>';
   d.querySelectorAll('.copy-btn').forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.nextElementSibling.textContent); toast('已复制代码'); });
   return d;
@@ -175,7 +175,9 @@ function renderMessages() {
   const box = $('#messages'); box.innerHTML = '';
   const c = conv(); const a = agent();
   if (!c || !c.messages.length) {
-    box.innerHTML = '<div class="empty"><div class="big">' + esc(a.emoji) + '</div><h1>' + esc(a.name) + '</h1>' +
+    box.innerHTML = '<div class="empty"><div class="big">' + (a.avatarDataUrl
+      ? '<img class="empty-avatar" src="' + esc(a.avatarDataUrl) + '" alt="">' : esc(a.emoji)) +
+      '</div><h1>' + esc(a.name) + '</h1>' +
       '<div>多模型 · 工具调用 · 分组管理。默认「免费助手」免 Key 直接下载就能聊；长期不限量装本地 Ollama，更强模型可免费领 Key（见设置）。</div>' +
       '<div class="chips"><button>计算 (12+8)*3^2</button><button>现在几点？</button><button>帮我写一首关于秋天的短诗</button></div></div>';
     box.querySelectorAll('.chips button').forEach(b => b.onclick = () => { $('#input').value = b.textContent; send(); });
@@ -222,10 +224,95 @@ function applyUi() {
   state.theme = dark ? 'dark' : 'light';
 }
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyUi(); });
+const validAvatar = v => v && String(v).length <= 400000 &&
+  /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(String(v)) ? String(v) : null;
 function avatarHtml(profile, size) {
+  const img = profile && validAvatar(profile.avatarDataUrl);
+  if (img) return '<div class="avatar avatar-img"><img src="' + esc(img) + '" alt=""></div>';
   const label = profile ? (profile.emoji || (profile.displayName || '?').slice(0, 1).toUpperCase()) : '👤';
   const bg = profile ? profile.color : 'rgba(127,127,127,.45)';
   return '<div class="avatar" style="background:' + esc(bg) + '">' + esc(label) + '</div>';
+}
+function agentAvatarHtml(a) {
+  const img = a && validAvatar(a.avatarDataUrl);
+  if (img) return '<div class="avatar avatar-img"><img src="' + esc(img) + '" alt=""></div>';
+  return '<div class="avatar" style="background:' + esc(a ? a.color : '#0a84ff') + '">' + esc(a ? a.emoji : '🤖') + '</div>';
+}
+/* Custom avatar: pick local image -> square crop (drag to move, slider to
+   zoom) -> 256x256 data URL persisted locally (account / agent state). */
+function pickAvatarImage(onDone) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp,image/gif';
+  input.onchange = () => {
+    const file = input.files && input.files[0]; if (!file) return;
+    if (file.size > 8 * 1024 * 1024) return toast('头像图片不能超过 8MB');
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); cropAvatar(img, onDone); };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('图片读取失败，换一张试试'); };
+    img.src = url;
+  };
+  input.click();
+}
+function cropAvatar(img, onDone) {
+  const SIZE = 280;
+  const wrap = document.createElement('div'); wrap.className = 'crop-backdrop';
+  wrap.innerHTML = '<div class="crop-card" role="dialog" aria-modal="true" aria-label="裁剪头像">' +
+    '<h3>裁剪头像</h3><p class="note">拖动图片调整位置，滑杆缩放；方形区域即最终头像。</p>' +
+    '<canvas width="' + SIZE + '" height="' + SIZE + '"></canvas>' +
+    '<input type="range" min="1" max="3" step="0.01" value="1" aria-label="缩放">' +
+    '<div class="modal-actions"><button data-crop-cancel>取消</button>' +
+    '<button class="primary" data-crop-ok>使用这张头像</button></div></div>';
+  document.body.appendChild(wrap);
+  const canvas = wrap.querySelector('canvas'), ctx = canvas.getContext('2d');
+  const range = wrap.querySelector('input[type=range]');
+  let zoom = 1, ox = 0, oy = 0, drag = null;
+  const base = Math.max(SIZE / img.naturalWidth, SIZE / img.naturalHeight);
+  function clamp() {
+    const w = img.naturalWidth * base * zoom, h = img.naturalHeight * base * zoom;
+    ox = Math.min(0, Math.max(SIZE - w, ox)); oy = Math.min(0, Math.max(SIZE - h, oy));
+  }
+  function draw(c, size) {
+    const k = size / SIZE, w = img.naturalWidth * base * zoom, h = img.naturalHeight * base * zoom;
+    c.clearRect(0, 0, size, size); c.drawImage(img, ox * k, oy * k, w * k, h * k);
+  }
+  function render() { clamp(); draw(ctx, SIZE); }
+  ox = (SIZE - img.naturalWidth * base) / 2; oy = (SIZE - img.naturalHeight * base) / 2; render();
+  range.oninput = () => { const cx = (SIZE / 2 - ox) / zoom, cy = (SIZE / 2 - oy) / zoom;
+    zoom = parseFloat(range.value); ox = SIZE / 2 - cx * zoom; oy = SIZE / 2 - cy * zoom; render(); };
+  canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX - ox, y: e.clientY - oy };
+    canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', e => { if (!drag) return;
+    ox = e.clientX - drag.x; oy = e.clientY - drag.y; render(); });
+  canvas.addEventListener('pointerup', () => { drag = null; });
+  const close = () => wrap.remove();
+  wrap.querySelector('[data-crop-cancel]').onclick = close;
+  wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+  wrap.querySelector('[data-crop-ok]').onclick = () => {
+    const out = document.createElement('canvas'); out.width = out.height = 256;
+    draw(out.getContext('2d'), 256);
+    let dataUrl = out.toDataURL('image/jpeg', 0.88);
+    if (dataUrl.length > 380000) dataUrl = out.toDataURL('image/jpeg', 0.7);
+    close(); onDone(dataUrl);
+  };
+}
+/* Avatar edit row used by agent + account modals. get/set hold the data URL. */
+function avatarEditHtml(id, current, fallbackHtml) {
+  return '<div class="avatar-edit"><span id="' + id + 'Preview">' +
+    (validAvatar(current) ? '<div class="avatar avatar-img avatar-lg"><img src="' + esc(current) + '" alt=""></div>' : fallbackHtml) +
+    '</span><div class="avatar-edit-btns">' +
+    '<button type="button" id="' + id + 'Upload" data-tip="从本机上传图片作头像，方形裁剪后只存本机">上传头像</button>' +
+    '<button type="button" id="' + id + 'Remove" data-tip="移除自定义头像，恢复 Emoji 头像"' +
+    (validAvatar(current) ? '' : ' hidden') + '>移除</button></div></div>';
+}
+function wireAvatarEdit(id, get, set, fallbackHtml) {
+  const refresh = () => { const cur = get();
+    $('#' + id + 'Preview').innerHTML = validAvatar(cur)
+      ? '<div class="avatar avatar-img avatar-lg"><img src="' + esc(cur) + '" alt=""></div>' : fallbackHtml();
+    $('#' + id + 'Remove').hidden = !validAvatar(cur); };
+  $('#' + id + 'Upload').onclick = () => pickAvatarImage(d => { set(d); refresh(); });
+  $('#' + id + 'Remove').onclick = () => { set(null); refresh(); };
+  return refresh;
 }
 function renderAccountCard() {
   const btn = $('#accountBtn'); if (!btn) return;
@@ -418,16 +505,22 @@ function agentModal(existing) {
       '<input id="agTemp" type="range" min="0" max="2" step="0.1" value="' + a.temperature + '"></div>' +
     '<div class="field"><label>工具调用</label><select id="agTools"><option value="1"' + (a.toolsEnabled ? ' selected' : '') + '>开启</option>' +
       '<option value="0"' + (!a.toolsEnabled ? ' selected' : '') + '>关闭</option></select></div></div>' +
+    '<div class="field"><label>自定义头像（可选，本地上传）</label>' +
+      avatarEditHtml('agAvatar', a.avatarDataUrl,
+        '<div class="avatar avatar-lg" style="background:' + esc(a.color) + '">' + esc(a.emoji) + '</div>') + '</div>' +
     '<div class="field"><label>系统提示词 (人设)</label><textarea id="agPrompt" rows="4">' + esc(a.systemPrompt) + '</textarea></div>' +
     '<div class="modal-actions"><button id="agCancel">取消</button><button id="agOk" class="primary">保存</button></div>');
   $('#agTemp').oninput = e => $('#agTempV').textContent = e.target.value;
   $('#agProvider').onchange = e => { const p = presets.find(x => x.id === e.target.value); if (p && p.models[0]) $('#agModel').value = p.models[0]; };
+  let agAvatar = validAvatar(a.avatarDataUrl);
+  wireAvatarEdit('agAvatar', () => agAvatar, v => { agAvatar = v; },
+    () => '<div class="avatar avatar-lg" style="background:' + esc($('#agColor').value) + '">' + esc($('#agEmoji').value || '🤖') + '</div>');
   $('#agCancel').onclick = closeModal;
   $('#agOk').onclick = () => {
     Object.assign(a, { name: $('#agName').value.trim() || a.name, emoji: $('#agEmoji').value.trim() || '🤖',
       color: $('#agColor').value, groupId: $('#agGroup').value, providerId: $('#agProvider').value,
       model: $('#agModel').value.trim(), temperature: parseFloat($('#agTemp').value),
-      toolsEnabled: $('#agTools').value === '1', systemPrompt: $('#agPrompt').value });
+      toolsEnabled: $('#agTools').value === '1', systemPrompt: $('#agPrompt').value, avatarDataUrl: agAvatar });
     if (!existing) { a.id = uid(); state.agents.push(a); state.activeAgentId = a.id; state.activeConvId = null; }
     closeModal(); save(); renderAll();
   };
@@ -441,6 +534,8 @@ function accountModal() {
       '<div class="account-hero">' + avatarHtml(u) +
       '<div class="nm">' + esc(u.displayName) + '</div>' +
       '<div class="note">@' + esc(u.username) + ' · 本地账号，数据只存本机</div></div>' +
+      '<div class="field"><label>自定义头像（可选，本地上传）</label>' +
+        avatarEditHtml('acAvatar', u.avatarDataUrl, avatarHtml({ ...u, avatarDataUrl: null })) + '</div>' +
       '<div class="row"><div class="field"><label>显示名称</label><input id="acName" value="' + esc(u.displayName) + '"></div>' +
       '<div class="field"><label>头像 Emoji（留空用首字母）</label><input id="acEmoji" value="' + esc(u.emoji || '') + '" placeholder="如 🦊"></div>' +
       '<div class="field"><label>头像颜色</label><input id="acColor" type="color" value="' + esc(u.color) + '"></div></div>' +
@@ -453,10 +548,13 @@ function accountModal() {
       '<button class="oauth-btn" disabled>Google 登录 <span class="soon">即将推出</span></button>' +
       '<div class="modal-actions"><button id="acLogout">退出登录（回到访客）</button>' +
       '<button id="acSave" class="primary">保存资料</button></div>');
+    let acAvatar = validAvatar(u.avatarDataUrl);
+    wireAvatarEdit('acAvatar', () => acAvatar, v => { acAvatar = v; },
+      () => avatarHtml({ emoji: $('#acEmoji').value.trim() || null, displayName: $('#acName').value, color: $('#acColor').value }));
     document.querySelectorAll('[data-switch]').forEach(el => el.onclick = () => accountAuthModal('login', el.dataset.switch));
     $('#acLogout').onclick = async () => { account = await window.api.logoutAccount(); closeModal(); renderAll(); toast('已退出，当前为访客模式'); };
     $('#acSave').onclick = async () => {
-      const r = await window.api.updateAccount({ displayName: $('#acName').value, emoji: $('#acEmoji').value.trim(), color: $('#acColor').value });
+      const r = await window.api.updateAccount({ displayName: $('#acName').value, emoji: $('#acEmoji').value.trim(), color: $('#acColor').value, avatarDataUrl: acAvatar });
       if (r.ok) { account = r; closeModal(); renderAll(); toast('资料已保存'); } else toast(r.error);
     };
   } else accountAuthModal('login', '');
