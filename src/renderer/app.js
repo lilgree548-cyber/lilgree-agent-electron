@@ -590,6 +590,44 @@ function accountAuthModal(mode, presetUser) {
   $('#acUser').focus();
 }
 
+/* Settings -> Agent 头像: single entry; click opens a picker window,
+   choose one agent, then upload/remove its avatar there. */
+function agentAvatarPicker() {
+  const wrap = document.createElement('div'); wrap.className = 'crop-backdrop';
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+  const groupName = a => { const g = state.groups.find(x => x.id === a.groupId); return g ? g.name : ''; };
+  function showPicker() {
+    wrap.innerHTML = '<div class="crop-card picker-card" role="dialog" aria-modal="true" aria-label="选择 Agent">' +
+      '<h3>Agent 头像</h3><p class="note">选择一个 Agent，再上传它的自定义头像。</p>' +
+      '<div class="picker-list">' + state.agents.map(a =>
+        '<button type="button" class="picker-row" data-pick="' + esc(a.id) + '" data-tip="为「' + esc(a.name) + '」设置头像">' +
+        agentAvatarHtml(a) + '<span class="picker-meta"><strong>' + esc(a.name) + '</strong>' +
+        '<small>' + esc(groupName(a)) + (validAvatar(a.avatarDataUrl) ? ' · 已有自定义头像' : '') + '</small></span>' +
+        '<span class="ac-chev">›</span></button>').join('') + '</div>' +
+      '<div class="modal-actions"><button data-picker-close>关闭</button></div></div>';
+    wrap.querySelector('[data-picker-close]').onclick = close;
+    wrap.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+      const a = state.agents.find(x => x.id === b.dataset.pick); if (a) showEditor(a);
+    });
+  }
+  function showEditor(a) {
+    wrap.innerHTML = '<div class="crop-card picker-card" role="dialog" aria-modal="true" aria-label="设置 Agent 头像">' +
+      '<h3>' + esc(a.name) + '</h3><p class="note">' + esc(groupName(a)) + ' · 自定义头像只存本机</p>' +
+      '<div class="picker-editor">' + avatarEditHtml('pickAvatar', a.avatarDataUrl,
+        '<div class="avatar avatar-lg" style="background:' + esc(a.color) + '">' + esc(a.emoji) + '</div>') + '</div>' +
+      '<div class="modal-actions"><button data-picker-back>‹ 返回选择</button>' +
+      '<button class="primary" data-picker-close>完成</button></div></div>';
+    wireAvatarEdit('pickAvatar', () => a.avatarDataUrl,
+      v => { a.avatarDataUrl = v; save(); renderAll(); toast(v ? '头像已保存' : '已恢复 Emoji 头像'); },
+      () => '<div class="avatar avatar-lg" style="background:' + esc(a.color) + '">' + esc(a.emoji) + '</div>');
+    wrap.querySelector('[data-picker-back]').onclick = showPicker;
+    wrap.querySelector('[data-picker-close]').onclick = close;
+  }
+  showPicker();
+}
+
 async function settingsModal() {
   keysInfo = await window.api.getKeys();
   const ws = await window.api.workspacePath();
@@ -616,6 +654,10 @@ async function settingsModal() {
        ['graphite', '石墨', 'linear-gradient(135deg,#8e8e93,#48484a)']].map(([v, l, bg]) =>
         '<button class="wallpaper' + (v === ui.wallpaper ? ' sel' : '') + '" data-wall="' + v + '" style="background:' + bg + '"><span>' + l + '</span></button>').join('') +
       '</div></div>' +
+    '<div class="section-title">Agent 头像</div>' +
+    '<button type="button" id="agentAvatarEntry" class="avatar-entry" data-tip="打开窗口选择一个 Agent，再上传它的自定义头像">' +
+    '<span class="avatar-entry-ico">🖼</span><span class="picker-meta"><strong>自定义 Agent 头像</strong>' +
+    '<small>点击后选择具体 Agent</small></span><span class="ac-chev">›</span></button>' +
     '<div class="section-title">供应商 / API Keys</div>' +
     '<p class="note">Key 只保存在本机' + (window.api.isWeb ? '浏览器 localStorage 里，不上传任何服务器（网页版无后端）；请勿在公用电脑保存 Key'
       : keysInfo.encrypted ? '（已用系统钥匙串加密）' : '（⚠️ 当前系统无可用钥匙串，Key 以 base64 存于本机，请注意）') +
@@ -635,6 +677,7 @@ async function settingsModal() {
     '<div class="row"><div class="field"><label>工具调用上限 (次/轮)</label><input id="setMax" type="number" min="1" max="20" value="' + state.maxIterations + '"></div></div>' +
     '<div class="modal-actions"><button id="setExport">导出设置 (无 Key)</button><button id="setImport">导入设置</button>' +
     '<button id="setCancel">取消</button><button id="setOk" class="primary">保存</button></div>');
+  $('#agentAvatarEntry').onclick = agentAvatarPicker;
   const refreshUi = () => { applyUi(); save(); };
   const segWire = (id, key) => document.querySelectorAll('#' + id + ' button').forEach(b => b.onclick = () => {
     state.ui[key] = b.dataset.v;
