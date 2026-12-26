@@ -22,12 +22,12 @@
 
 **https://lilgree548-cyber.github.io/lilgree-agent-electron/**
 
-与桌面版同一套 UI 代码（`web/` 由 `scripts/build-web.js` 从 `src/renderer` 生成），使用效果一致：分组/Agent/对话、自定义设置、本地账号、文件上传、多模型切换。
+与桌面版同一套 UI 代码（`web/` 与 `docs/` 由 `scripts/build-web.js` 从 `src/renderer` 生成），使用效果一致：分组/Agent/对话、自定义设置、本地账号、文件上传、多模型切换。
 
 - 默认免费通道免 Key 直接聊；也可填自己的 Gemini / Groq / OpenRouter / OpenAI / Claude 等 Key（BYOK），Key 只存你浏览器 `localStorage`、直连供应商，不经过任何 LilGree 服务器（没有后端）。
 - 对话/设置/账号只存浏览器本地，换浏览器/清缓存会丢；文件工具（读写工作区）仅桌面版，网页版工具为计算器+时间。
 - 受限网络下浏览器可能连不上免费通道域名，开启代理/VPN 后重试，或用桌面版。
-- 启用方法（仓库所有者一次性）：仓库 **Settings → Pages → Build and deployment → Source 选「GitHub Actions」**，并确保 `.github/workflows/pages.yml` 已在仓库里（内容见维护者提供的 `pages-web.yml`）；之后每次推送 `web/` 或 `src/` 自动部署。
+- 启用方法（仓库所有者一次性）：仓库 **Settings → Pages → Build and deployment → Source 选「Deploy from a branch」，Branch 选 `main`、文件夹选 `/docs`，点 Save**；等 1–2 分钟后上面的网址即可打开。之后每次推送更新 `docs/` 自动生效，无需 Actions。
 
 ## ✨ 功能
 

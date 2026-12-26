@@ -26,4 +26,9 @@ const copies = [
 for (const [src, dst] of copies)
   fs.copyFileSync(path.join(root, src), path.join(out, dst));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
-console.log('web build ->', out, fs.readdirSync(out).join(', '));
+// Also copy into docs/ so GitHub Pages can serve main:/docs with no Actions workflow.
+const docs = path.join(root, 'docs');
+fs.mkdirSync(docs, { recursive: true });
+for (const f of fs.readdirSync(out))
+  fs.copyFileSync(path.join(out, f), path.join(docs, f));
+console.log('web build ->', out, '+ docs/', fs.readdirSync(out).join(', '));
