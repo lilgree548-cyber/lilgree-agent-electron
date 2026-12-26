@@ -635,7 +635,15 @@ async function settingsModal() {
   const ACCENTS = ['#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f', '#ff9f0a', '#30d158', '#64d2ff', '#ac8e68'];
   const seg = (id, opts, cur) => '<div class="seg" id="' + id + '">' + opts.map(([v, l]) =>
     '<button data-v="' + v + '" class="' + (v === cur ? 'sel' : '') + '">' + l + '</button>').join('') + '</div>';
+  const me = account.current;
   openModal('设置',
+    '<div class="section-title">账号</div>' +
+    '<button type="button" id="settingsAccountEntry" class="avatar-entry" data-tip="' +
+      (me ? '管理本地账号：资料、头像、切换、退出' : '登录或注册本地账号，数据只存本机') + '">' +
+    avatarHtml(me) + '<span class="picker-meta"><strong>' +
+      esc(me ? me.displayName : '登录 / 注册') + '</strong><small>' +
+      esc(me ? '@' + me.username + ' · 本地账号，点击管理' : '访客模式 · 点击登录本地账号') +
+      '</small></span><span class="ac-chev">›</span></button>' +
     '<div class="section-title">外观自定义</div>' +
     '<div class="field"><label>主题</label>' + seg('uiTheme', [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']], ui.themeMode) + '</div>' +
     '<div class="field"><label>强调色</label><div class="swatches">' +
@@ -677,6 +685,7 @@ async function settingsModal() {
     '<div class="row"><div class="field"><label>工具调用上限 (次/轮)</label><input id="setMax" type="number" min="1" max="20" value="' + state.maxIterations + '"></div></div>' +
     '<div class="modal-actions"><button id="setExport">导出设置 (无 Key)</button><button id="setImport">导入设置</button>' +
     '<button id="setCancel">取消</button><button id="setOk" class="primary">保存</button></div>');
+  $('#settingsAccountEntry').onclick = accountModal;
   $('#agentAvatarEntry').onclick = agentAvatarPicker;
   const refreshUi = () => { applyUi(); save(); };
   const segWire = (id, key) => document.querySelectorAll('#' + id + ' button').forEach(b => b.onclick = () => {
