@@ -50,8 +50,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.1.0' }}
-          name: LilGree Agent ${{ github.ref_type == 'tag' && github.ref_name || 'v0.1.0' }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.3.0' }}
+          name: LilGree Agent ${{ github.ref_type == 'tag' && github.ref_name || 'v0.3.0' }}
           files: |
             dist/*.exe
             dist/*.dmg
