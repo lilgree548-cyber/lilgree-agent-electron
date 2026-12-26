@@ -35,7 +35,7 @@ const COLORS = ['#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f', '#ff9f0a', '#30d158'
 function defaultState() {
   const g1 = uid(), g2 = uid(), g3 = uid();
   const mk = (groupId, name, emoji, color, prompt) => ({ id: uid(), groupId, name, emoji, color, systemPrompt: prompt,
-    providerId: 'demo', model: 'gree-demo-1', temperature: 0.7, toolsEnabled: true });
+    providerId: 'demo', model: 'gree-demo-1', temperature: 0.7, toolsEnabled: true, pinned: false, pinnedAt: null });
   const freeAgent = mk(g1, '免费助手（免Key直接用）', '🆓', COLORS[5],
     '你是 LilGree Agent 的免费助手，走免 Key 免费通道，回答简洁准确。如果用户问起限流或想用更强模型，告诉他：免费通道两次请求需间隔约 45 秒、每天约 100 次；长期不限量可装本地 Ollama（设置里有指南和检测按钮）；想要更强模型可到设置里免费领 Gemini / Groq / OpenRouter 的 Key（无需绑卡）。');
   freeAgent.providerId = 'pollinations'; freeAgent.model = 'openai-fast'; freeAgent.toolsEnabled = false;
@@ -67,55 +67,86 @@ const conv = () => state.conversations.find(c => c.id === state.activeConvId) ||
 async function save() { await window.api.saveState(state); }
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; setTimeout(() => el.hidden = true, 2600); }
 
+function agentMatches(a, q) {
+  return !q || a.name.toLowerCase().includes(q) ||
+    state.conversations.some(c => c.agentId === a.id && c.title.toLowerCase().includes(q));
+}
+function renderAgentRow(a, container, q, showGroup) {
+  const ad = document.createElement('div');
+  ad.className = 'agent' + (a.id === state.activeAgentId ? ' active' : '') + (a.pinned ? ' pinned' : '');
+  ad.style.setProperty('--agent-tint', a.color || '#8e8e93');
+  const grp = showGroup ? (state.groups.find(g => g.id === a.groupId) || {}).name : null;
+  ad.innerHTML = '<div class="avatar" style="background:' + esc(a.color) + '">' + esc(a.emoji) + '</div>' +
+    '<div style="min-width:0"><div class="nm">' + esc(a.name) + (a.pinned ? ' <span class="pin-mark" title="已置顶">📌</span>' : '') + '</div>' +
+    '<div class="md">' + esc(grp ? grp + ' · ' + a.model : a.model) + '</div></div>' +
+    '<div class="ops"><button data-act="pin" class="' + (a.pinned ? 'pin-on' : '') + '" data-tip="' +
+      (a.pinned ? '取消置顶这个 Agent' : '置顶这个 Agent 到侧边栏顶部') + '">📌</button>' +
+    '<button data-act="new-conv" data-tip="与这个 Agent 开始新对话（Ctrl/⌘+N）">＋</button>' +
+    '<button data-act="edit" data-tip="编辑 Agent：名称、人设、模型与工具">✎</button>' +
+    '<button data-act="del" data-tip="删除这个 Agent 及其对话">🗑</button></div>';
+  ad.onclick = e => { if (e.target.closest('.ops')) return; state.activeAgentId = a.id;
+    const first = state.conversations.find(c => c.agentId === a.id); state.activeConvId = first ? first.id : null;
+    save(); renderAll(); };
+  ad.querySelector('[data-act=pin]').onclick = () => {
+    a.pinned = !a.pinned; a.pinnedAt = a.pinned ? Date.now() : null;
+    save(); renderTree(); toast(a.pinned ? '已置顶「' + a.name + '」' : '已取消置顶「' + a.name + '」');
+  };
+  ad.querySelector('[data-act=new-conv]').onclick = () => { state.activeAgentId = a.id; newConversation(); };
+  ad.querySelector('[data-act=edit]').onclick = () => agentModal(a);
+  ad.querySelector('[data-act=del]').onclick = () => {
+    if (state.agents.length <= 1) return toast('至少保留一个 Agent');
+    state.agents = state.agents.filter(x => x.id !== a.id);
+    state.conversations = state.conversations.filter(c => c.agentId !== a.id);
+    if (state.activeAgentId === a.id) state.activeAgentId = state.agents[0].id;
+    save(); renderAll();
+  };
+  container.appendChild(ad);
+  if (a.id === state.activeAgentId || q) {
+    for (const c of state.conversations.filter(c => c.agentId === a.id && (!q || c.title.toLowerCase().includes(q)))) {
+      const cd = document.createElement('div');
+      cd.className = 'conv' + (c.id === state.activeConvId ? ' active' : '');
+      cd.innerHTML = '<span class="t">💬 ' + esc(c.title) + '</span><button data-tip="重命名对话">✎</button><button data-tip="删除这条对话">🗑</button>';
+      cd.onclick = e => { if (e.target.tagName === 'BUTTON') return;
+        state.activeAgentId = a.id; state.activeConvId = c.id; save(); renderAll(); };
+      const [ren, del] = cd.querySelectorAll('button');
+      ren.onclick = () => promptModal('重命名对话', c.title, v => { c.title = v; save(); renderTree(); });
+      del.onclick = () => { state.conversations = state.conversations.filter(x => x.id !== c.id);
+        if (state.activeConvId === c.id) state.activeConvId = null; save(); renderAll(); };
+      container.appendChild(cd);
+    }
+  }
+}
 function renderTree() {
   const q = $('#search').value.trim().toLowerCase();
   const tree = $('#tree'); tree.innerHTML = '';
+  // Pinned section: individual agents pinned to the very top
+  const pinned = state.agents.filter(a => a.pinned && agentMatches(a, q))
+    .sort((x, y) => (y.pinnedAt || 0) - (x.pinnedAt || 0));
+  if (pinned.length) {
+    const pd = document.createElement('div'); pd.className = 'group pinned-group';
+    pd.innerHTML = '<div class="group-head"><span class="group-ico">📌</span><span>置顶</span>' +
+      '<span class="group-count">' + pinned.length + '</span><span class="sp"></span></div><div class="group-body"></div>';
+    const body = pd.querySelector('.group-body');
+    for (const a of pinned) renderAgentRow(a, body, q, true);
+    tree.appendChild(pd);
+  }
   for (const g of state.groups) {
-    const agents = state.agents.filter(a => a.groupId === g.id &&
-      (!q || a.name.toLowerCase().includes(q) || state.conversations.some(c => c.agentId === a.id && c.title.toLowerCase().includes(q))));
+    const agents = state.agents.filter(a => a.groupId === g.id && !a.pinned && agentMatches(a, q));
+    const total = state.agents.filter(a => a.groupId === g.id).length;
     if (q && !agents.length) continue;
     const gd = document.createElement('div'); gd.className = 'group';
-    gd.innerHTML = '<div class="group-head"><span>' + esc(g.name) + '</span><span class="sp"></span>' +
-      '<button data-act="rename-group" data-tip="重命名这个分组">✎</button><button data-act="del-group" data-tip="删除这个分组（Agent 移到未分组）">🗑</button></div>';
+    gd.innerHTML = '<div class="group-head"><span>' + esc(g.name) + '</span>' +
+      '<span class="group-count">' + total + '</span><span class="sp"></span>' +
+      '<button data-act="rename-group" data-tip="重命名这个分组">✎</button><button data-act="del-group" data-tip="删除这个分组（Agent 移到未分组）">🗑</button></div><div class="group-body"></div>';
     gd.querySelector('[data-act=rename-group]').onclick = () => promptModal('重命名分组', g.name, v => { g.name = v; save(); renderTree(); });
     gd.querySelector('[data-act=del-group]').onclick = () => {
       if (state.agents.some(a => a.groupId === g.id)) return toast('分组里还有 Agent，先移走或删除它们');
       state.groups = state.groups.filter(x => x.id !== g.id); save(); renderTree();
     };
-    for (const a of agents) {
-      const ad = document.createElement('div');
-      ad.className = 'agent' + (a.id === state.activeAgentId ? ' active' : '');
-      ad.innerHTML = '<div class="avatar" style="background:' + esc(a.color) + '">' + esc(a.emoji) + '</div>' +
-        '<div style="min-width:0"><div class="nm">' + esc(a.name) + '</div><div class="md">' + esc(a.model) + '</div></div>' +
-        '<div class="ops"><button data-act="new-conv" data-tip="与这个 Agent 开始新对话（Ctrl/⌘+N）">＋</button><button data-act="edit" data-tip="编辑 Agent：名称、人设、模型与工具">✎</button><button data-act="del" data-tip="删除这个 Agent 及其对话">🗑</button></div>';
-      ad.onclick = e => { if (e.target.closest('.ops')) return; state.activeAgentId = a.id;
-        const first = state.conversations.find(c => c.agentId === a.id); state.activeConvId = first ? first.id : null;
-        save(); renderAll(); };
-      ad.querySelector('[data-act=new-conv]').onclick = () => { state.activeAgentId = a.id; newConversation(); };
-      ad.querySelector('[data-act=edit]').onclick = () => agentModal(a);
-      ad.querySelector('[data-act=del]').onclick = () => {
-        if (state.agents.length <= 1) return toast('至少保留一个 Agent');
-        state.agents = state.agents.filter(x => x.id !== a.id);
-        state.conversations = state.conversations.filter(c => c.agentId !== a.id);
-        if (state.activeAgentId === a.id) state.activeAgentId = state.agents[0].id;
-        save(); renderAll();
-      };
-      gd.appendChild(ad);
-      if (a.id === state.activeAgentId || q) {
-        for (const c of state.conversations.filter(c => c.agentId === a.id && (!q || c.title.toLowerCase().includes(q)))) {
-          const cd = document.createElement('div');
-          cd.className = 'conv' + (c.id === state.activeConvId ? ' active' : '');
-          cd.innerHTML = '<span class="t">💬 ' + esc(c.title) + '</span><button data-tip="重命名对话">✎</button><button data-tip="删除这条对话">🗑</button>';
-          cd.onclick = e => { if (e.target.tagName === 'BUTTON') return;
-            state.activeAgentId = a.id; state.activeConvId = c.id; save(); renderAll(); };
-          const [ren, del] = cd.querySelectorAll('button');
-          ren.onclick = () => promptModal('重命名对话', c.title, v => { c.title = v; save(); renderTree(); });
-          del.onclick = () => { state.conversations = state.conversations.filter(x => x.id !== c.id);
-            if (state.activeConvId === c.id) state.activeConvId = null; save(); renderAll(); };
-          gd.appendChild(cd);
-        }
-      }
-    }
+    const body = gd.querySelector('.group-body');
+    if (!agents.length) body.innerHTML = '<div class="group-empty">' +
+      (total ? '本组 Agent 已全部置顶' : '暂无 Agent，点上方「新建 Agent」添加') + '</div>';
+    for (const a of agents) renderAgentRow(a, body, q, false);
     tree.appendChild(gd);
   }
 }

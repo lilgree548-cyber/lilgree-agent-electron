@@ -1,7 +1,7 @@
 'use strict';
 /** Multi-provider adapters. All return {content, toolCalls, usage} and stream via onToken.
  * Runs in Electron main (Node) and in the web build (browser, via window globals). */
-const ATT = (typeof require === 'function' && typeof module === 'object')
+const ATTACHMENTS_LIB = (typeof require === 'function' && typeof module === 'object')
   ? require('./attachments')
   : (typeof self !== 'undefined' ? self.LilGreeAttachments : null);
 
@@ -33,8 +33,8 @@ async function ensureOk(res) { if (!res.ok) throw new Error('HTTP ' + res.status
 function toOpenAI(messages) {
   return messages.map(m => {
     if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: m.content };
-    const images = ATT ? ATT.imagesOf(m) : [];
-    const text = ATT ? ATT.messageText(m) : (m.content || '');
+    const images = ATTACHMENTS_LIB ? ATTACHMENTS_LIB.imagesOf(m) : [];
+    const text = ATTACHMENTS_LIB ? ATTACHMENTS_LIB.messageText(m) : (m.content || '');
     const out = { role: m.role, content: images.length
       ? [{ type: 'text', text: text || '请分析这张图片' },
          ...images.map(a => ({ type: 'image_url', image_url: { url: a.dataUrl } }))]
@@ -81,8 +81,8 @@ function safeJson(s) { try { return JSON.parse(s || '{}'); } catch { return {}; 
    prompt <=16000 chars, reply <=1500 tokens, best-effort/no uptime guarantee. */
 function trimForPollinations(messages, maxChars = 16000) {
   const msgs = messages.map(m => {
-    let content = ATT ? ATT.messageText(m) : String(m.content || '');
-    if (ATT && ATT.imagesOf(m).length)
+    let content = ATTACHMENTS_LIB ? ATTACHMENTS_LIB.messageText(m) : String(m.content || '');
+    if (ATTACHMENTS_LIB && ATTACHMENTS_LIB.imagesOf(m).length)
       content += '\n（注：免费通道是纯文本通道，图片未发送；看图请切换 Gemini / OpenAI / Claude 等支持图片的模型。）';
     return { role: m.role === 'tool' ? 'user' : m.role, content };
   });
@@ -175,11 +175,11 @@ function anthropicProvider(cfg) {
       if (m.role === 'system') continue;
       if (m.role === 'tool') { msgs.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: m.toolCallId, content: m.content }] }); continue; }
       const blocks = [];
-      for (const a of (ATT ? ATT.imagesOf(m) : [])) {
-        const parts = ATT.dataUrlParts(a.dataUrl);
+      for (const a of (ATTACHMENTS_LIB ? ATTACHMENTS_LIB.imagesOf(m) : [])) {
+        const parts = ATTACHMENTS_LIB.dataUrlParts(a.dataUrl);
         if (parts) blocks.push({ type: 'image', source: { type: 'base64', media_type: parts.mime, data: parts.base64 } });
       }
-      const mtext = ATT ? ATT.messageText(m) : m.content;
+      const mtext = ATTACHMENTS_LIB ? ATTACHMENTS_LIB.messageText(m) : m.content;
       if (mtext) blocks.push({ type: 'text', text: mtext });
       for (const c of m.toolCalls || []) blocks.push({ type: 'tool_use', id: c.id, name: c.name, input: c.args || {} });
       msgs.push({ role: m.role, content: blocks.length ? blocks : '' });
@@ -217,11 +217,11 @@ function geminiProvider(cfg) {
       if (m.role === 'system') continue;
       if (m.role === 'tool') { contents.push({ role: 'user', parts: [{ functionResponse: { name: m.name, response: { result: m.content } } }] }); continue; }
       const parts = [];
-      for (const a of (ATT ? ATT.imagesOf(m) : [])) {
-        const dp = ATT.dataUrlParts(a.dataUrl);
+      for (const a of (ATTACHMENTS_LIB ? ATTACHMENTS_LIB.imagesOf(m) : [])) {
+        const dp = ATTACHMENTS_LIB.dataUrlParts(a.dataUrl);
         if (dp) parts.push({ inlineData: { mimeType: dp.mime, data: dp.base64 } });
       }
-      const gtext = ATT ? ATT.messageText(m) : m.content;
+      const gtext = ATTACHMENTS_LIB ? ATTACHMENTS_LIB.messageText(m) : m.content;
       if (gtext) parts.push({ text: gtext });
       for (const c of m.toolCalls || []) parts.push({ functionCall: { name: c.name, args: c.args || {} } });
       contents.push({ role: m.role === 'assistant' ? 'model' : 'user', parts });
@@ -254,8 +254,8 @@ function ollamaProvider(cfg) {
       method: 'POST', signal, headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model: cfg.model, stream: true, options: { temperature },
         messages: messages.map(m => {
-          const imgs = ATT ? ATT.imagesOf(m).map(a => (ATT.dataUrlParts(a.dataUrl) || {}).base64).filter(Boolean) : [];
-          const out = { role: m.role === 'tool' ? 'tool' : m.role, content: ATT ? ATT.messageText(m) : (m.content || '') };
+          const imgs = ATTACHMENTS_LIB ? ATTACHMENTS_LIB.imagesOf(m).map(a => (ATTACHMENTS_LIB.dataUrlParts(a.dataUrl) || {}).base64).filter(Boolean) : [];
+          const out = { role: m.role === 'tool' ? 'tool' : m.role, content: ATTACHMENTS_LIB ? ATTACHMENTS_LIB.messageText(m) : (m.content || '') };
           if (imgs.length) out.images = imgs; // vision models only (e.g. llava)
           return out;
         }),
