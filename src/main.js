@@ -1,0 +1,117 @@
+'use strict';
+const { app, BrowserWindow, ipcMain, safeStorage, dialog, shell } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { PRESETS, createProvider, checkOllama } = require('./lib/providers');
+const { createTools } = require('./lib/tools');
+const { runAgent } = require('./lib/harness');
+
+let win = null;
+const dataFile = () => path.join(app.getPath('userData'), 'data.json');
+const keysFile = () => path.join(app.getPath('userData'), 'keys.json');
+const workspaceDir = () => { const d = path.join(app.getPath('userData'), 'workspace'); fs.mkdirSync(d, { recursive: true }); return d; };
+
+function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; } }
+function writeJson(file, obj) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(obj, null, 2)); }
+
+/* API keys: encrypted with OS keychain via safeStorage when available.
+   Fallback (some Linux setups without a keyring) stores base64 and is flagged in UI. */
+function loadKeys() {
+  const raw = readJson(keysFile(), {});
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    try { out[k] = v.enc ? safeStorage.decryptString(Buffer.from(v.value, 'base64')) : Buffer.from(v.value, 'base64').toString('utf8'); }
+    catch { out[k] = ''; }
+  }
+  return out;
+}
+function saveKeys(keys) {
+  const enc = safeStorage.isEncryptionAvailable();
+  const raw = {};
+  for (const [k, v] of Object.entries(keys)) {
+    if (!v) continue;
+    raw[k] = enc ? { enc: true, value: safeStorage.encryptString(v).toString('base64') }
+                 : { enc: false, value: Buffer.from(v, 'utf8').toString('base64') };
+  }
+  writeJson(keysFile(), raw);
+  return enc;
+}
+
+const runs = new Map();       // runId -> AbortController
+const approvals = new Map();  // approvalId -> resolve
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1240, height: 820, minWidth: 860, minHeight: 560,
+    title: 'LilGree Agent', backgroundColor: '#f5f5f7',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  if (process.env.GREE_SCREENSHOT) { // dev: capture UI screenshot then quit
+    win.webContents.once('did-finish-load', () => setTimeout(async () => {
+      const img = await win.webContents.capturePage();
+      fs.writeFileSync(process.env.GREE_SCREENSHOT, img.toPNG());
+      app.quit();
+    }, 1500));
+  }
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+}
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+
+ipcMain.handle('state:get', () => readJson(dataFile(), null));
+ipcMain.handle('state:save', (_e, state) => { writeJson(dataFile(), state); return true; });
+ipcMain.handle('presets', () => PRESETS);
+ipcMain.handle('keys:get', () => ({ keys: loadKeys(), encrypted: safeStorage.isEncryptionAvailable() }));
+ipcMain.handle('keys:save', (_e, keys) => saveKeys(keys));
+ipcMain.handle('workspace:path', () => workspaceDir());
+ipcMain.handle('ollama:check', async (_e, baseUrl) => {
+  const base = String(baseUrl || 'http://localhost:11434');
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(base))
+    return { ok: false, models: [], error: '只检测本机 Ollama（localhost）' };
+  return checkOllama(base);
+});
+ipcMain.handle('export:file', async (_e, { name, content }) => {
+  const r = await dialog.showSaveDialog(win, { defaultPath: name });
+  if (r.canceled) return null;
+  fs.writeFileSync(r.filePath, content, 'utf8');
+  return r.filePath;
+});
+ipcMain.on('approval:answer', (_e, { id, ok }) => { const fn = approvals.get(id); if (fn) { approvals.delete(id); fn(!!ok); } });
+ipcMain.on('chat:stop', (_e, runId) => { const c = runs.get(runId); if (c) c.abort(); });
+
+ipcMain.handle('chat:run', async (e, req) => {
+  const { runId, providerId, model, baseUrl, systemPrompt, history, temperature, toolsEnabled, maxIterations } = req;
+  const preset = PRESETS.find(p => p.id === providerId) || PRESETS[0];
+  const keys = loadKeys();
+  const provider = createProvider(preset, { apiKey: keys[providerId] || '', baseUrl: baseUrl || preset.baseUrl, model });
+  const send = (type, payload) => { if (!e.sender.isDestroyed()) e.sender.send('chat:event', { runId, type, ...payload }); };
+  const approve = (action) => new Promise(resolve => {
+    const id = 'ap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    approvals.set(id, resolve);
+    send('approval', { approvalId: id, action });
+    setTimeout(() => { if (approvals.has(id)) { approvals.delete(id); resolve(false); } }, 120000);
+  });
+  const tools = (toolsEnabled && !preset.noTools) ? createTools({ workspaceDir: workspaceDir(), approve }) : [];
+  const controller = new AbortController();
+  runs.set(runId, controller);
+  try {
+    const messages = [];
+    if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
+    messages.push(...history);
+    const result = await runAgent({
+      provider, messages, tools, temperature,
+      maxIterations: Math.min(Math.max(maxIterations || 8, 1), 20),
+      signal: controller.signal,
+      onToken: t => send('token', { text: t }),
+      onEvent: ev => send(ev.type, ev),
+    });
+    send('done', { content: result.content, usage: result.usage, iterations: result.iterations });
+    return { ok: true };
+  } catch (err) {
+    send('error', { message: err.name === 'AbortError' ? '已停止生成' : err.message });
+    return { ok: false, error: err.message };
+  } finally { runs.delete(runId); }
+});

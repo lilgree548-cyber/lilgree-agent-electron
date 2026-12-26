@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>LilGree Agent</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand"><div class="logo">L</div><div><div class="brand-name">LilGree Agent</div><div class="brand-sub">你的专属 Agent</div></div>
+      <button id="themeBtn" class="icon-btn" title="切换明暗主题">◐</button></div>
+    <input id="search" type="search" placeholder="搜索对话 / Agent  (Ctrl+K)">
+    <div class="side-actions">
+      <button id="newChatBtn" class="primary">＋ 新对话</button>
+      <button id="newAgentBtn">＋ Agent</button>
+      <button id="newGroupBtn">＋ 分组</button>
+    </div>
+    <nav id="tree"></nav>
+    <div class="side-foot">
+      <button id="settingsBtn">⚙️ 设置 / API Keys</button>
+      <div class="hint">Ctrl+N 新对话 · Enter 发送 · Shift+Enter 换行</div>
+    </div>
+  </aside>
+  <main id="main">
+    <header id="topbar">
+      <div id="agentTitle"></div>
+      <div class="top-controls">
+        <select id="providerSel" title="供应商"></select>
+        <input id="modelInput" list="modelList" title="模型" placeholder="模型名">
+        <datalist id="modelList"></datalist>
+        <button id="exportBtn" title="导出当前对话">导出</button>
+      </div>
+    </header>
+    <section id="messages"></section>
+    <div id="composer">
+      <textarea id="input" rows="2" placeholder="给 Agent 发消息…（演示模式可试：计算 (12+8)*3）"></textarea>
+      <button id="sendBtn" class="primary">发送</button>
+      <button id="stopBtn" class="danger" hidden>停止</button>
+    </div>
+  </main>
+</div>
+
+<div id="modalBackdrop" hidden>
+  <div id="modal" role="dialog" aria-modal="true">
+    <div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose" class="icon-btn">✕</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

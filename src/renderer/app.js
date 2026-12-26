@@ -1,0 +1,364 @@
+'use strict';
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* Minimal safe Markdown: code blocks, inline code, bold/italic, headings, lists, links, quotes */
+function md(src) {
+  const blocks = [];
+  let t = esc(src).replace(/```(\w*)\n([\s\S]*?)```/g, (_m, lang, code) => {
+    blocks.push('<pre><button class="copy-btn">复制</button><code>' + code.replace(/\n$/, '') + '</code></pre>');
+    return '\u0001' + (blocks.length - 1) + '\u0001';
+  });
+  t = t.replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|\W)\*([^*\n]+)\*/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+  const lines = t.split('\n'); const out = []; let list = null;
+  const closeList = () => { if (list) { out.push('</' + list + '>'); list = null; } };
+  for (const line of lines) {
+    const h = /^(#{1,4})\s+(.*)/.exec(line);
+    const ul = /^\s*[-*]\s+(.*)/.exec(line);
+    const ol = /^\s*\d+[.)]\s+(.*)/.exec(line);
+    if (h) { closeList(); out.push('<h' + (h[1].length + 2) + '>' + h[2] + '</h' + (h[1].length + 2) + '>'); }
+    else if (ul) { if (list !== 'ul') { closeList(); out.push('<ul>'); list = 'ul'; } out.push('<li>' + ul[1] + '</li>'); }
+    else if (ol) { if (list !== 'ol') { closeList(); out.push('<ol>'); list = 'ol'; } out.push('<li>' + ol[1] + '</li>'); }
+    else if (/^&gt;\s?/.test(line)) { closeList(); out.push('<blockquote>' + line.replace(/^&gt;\s?/, '') + '</blockquote>'); }
+    else if (line.trim()) { closeList(); out.push('<p>' + line + '</p>'); }
+    else closeList();
+  }
+  closeList();
+  return out.join('').replace(/\u0001(\d+)\u0001/g, (_m, i) => blocks[+i]);
+}
+
+const COLORS = ['#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f', '#ff9f0a', '#30d158', '#64d2ff', '#ac8e68'];
+function defaultState() {
+  const g1 = uid(), g2 = uid(), g3 = uid();
+  const mk = (groupId, name, emoji, color, prompt) => ({ id: uid(), groupId, name, emoji, color, systemPrompt: prompt,
+    providerId: 'demo', model: 'gree-demo-1', temperature: 0.7, toolsEnabled: true });
+  const freeAgent = mk(g1, '免费助手（免Key直接用）', '🆓', COLORS[5],
+    '你是 LilGree Agent 的免费助手，走免 Key 免费通道，回答简洁准确。如果用户问起限流或想用更强模型，告诉他：免费通道两次请求需间隔约 45 秒、每天约 100 次；长期不限量可装本地 Ollama（设置里有指南和检测按钮）；想要更强模型可到设置里免费领 Gemini / Groq / OpenRouter 的 Key（无需绑卡）。');
+  freeAgent.providerId = 'pollinations'; freeAgent.model = 'openai-fast'; freeAgent.toolsEnabled = false;
+  const agents = [
+    freeAgent,
+    mk(g1, '通用助手', '🤖', COLORS[0], '你是 LilGree Agent，一个乐于助人、回答简洁准确的中文 AI 助手。需要计算、查时间、抓网页或读写工作区文件时，主动调用工具。'),
+    mk(g1, '代码专家', '💻', COLORS[1], '你是资深软件工程师。给出可运行代码、说明取舍、指出边界情况。默认中文解释，代码注释简洁。'),
+    mk(g2, '研究员', '🔬', COLORS[2], '你是严谨的研究助理。先给结论，再给依据；不确定的事明确标注；善用 web_fetch 核查来源。'),
+    mk(g3, '生活管家', '🏠', COLORS[5], '你是贴心的生活管家，帮用户规划日程、旅行、饮食与购物，语气轻松实用。'),
+  ];
+  return { theme: 'light', groups: [{ id: g1, name: '工作' }, { id: g2, name: '学习' }, { id: g3, name: '生活' }],
+    agents, conversations: [], activeAgentId: agents[0].id, activeConvId: null,
+    providerSettings: {}, maxIterations: 8 };
+}
+
+let state = defaultState();
+let presets = [];
+let keysInfo = { keys: {}, encrypted: true };
+let streaming = null; // {runId, convId, el, text}
+
+const agent = () => state.agents.find(a => a.id === state.activeAgentId) || state.agents[0];
+const conv = () => state.conversations.find(c => c.id === state.activeConvId) || null;
+async function save() { await window.api.saveState(state); }
+function toast(msg) { const el = $('#toast'); el.textContent = msg; el.hidden = false; setTimeout(() => el.hidden = true, 2600); }
+
+function renderTree() {
+  const q = $('#search').value.trim().toLowerCase();
+  const tree = $('#tree'); tree.innerHTML = '';
+  for (const g of state.groups) {
+    const agents = state.agents.filter(a => a.groupId === g.id &&
+      (!q || a.name.toLowerCase().includes(q) || state.conversations.some(c => c.agentId === a.id && c.title.toLowerCase().includes(q))));
+    if (q && !agents.length) continue;
+    const gd = document.createElement('div'); gd.className = 'group';
+    gd.innerHTML = '<div class="group-head"><span>' + esc(g.name) + '</span><span class="sp"></span>' +
+      '<button data-act="rename-group" title="重命名分组">✎</button><button data-act="del-group" title="删除分组">🗑</button></div>';
+    gd.querySelector('[data-act=rename-group]').onclick = () => promptModal('重命名分组', g.name, v => { g.name = v; save(); renderTree(); });
+    gd.querySelector('[data-act=del-group]').onclick = () => {
+      if (state.agents.some(a => a.groupId === g.id)) return toast('分组里还有 Agent，先移走或删除它们');
+      state.groups = state.groups.filter(x => x.id !== g.id); save(); renderTree();
+    };
+    for (const a of agents) {
+      const ad = document.createElement('div');
+      ad.className = 'agent' + (a.id === state.activeAgentId ? ' active' : '');
+      ad.innerHTML = '<div class="avatar" style="background:' + esc(a.color) + '">' + esc(a.emoji) + '</div>' +
+        '<div style="min-width:0"><div class="nm">' + esc(a.name) + '</div><div class="md">' + esc(a.model) + '</div></div>' +
+        '<div class="ops"><button data-act="edit" title="编辑 Agent">✎</button><button data-act="del" title="删除 Agent">🗑</button></div>';
+      ad.onclick = e => { if (e.target.closest('.ops')) return; state.activeAgentId = a.id;
+        const first = state.conversations.find(c => c.agentId === a.id); state.activeConvId = first ? first.id : null;
+        save(); renderAll(); };
+      ad.querySelector('[data-act=edit]').onclick = () => agentModal(a);
+      ad.querySelector('[data-act=del]').onclick = () => {
+        if (state.agents.length <= 1) return toast('至少保留一个 Agent');
+        state.agents = state.agents.filter(x => x.id !== a.id);
+        state.conversations = state.conversations.filter(c => c.agentId !== a.id);
+        if (state.activeAgentId === a.id) state.activeAgentId = state.agents[0].id;
+        save(); renderAll();
+      };
+      gd.appendChild(ad);
+      if (a.id === state.activeAgentId || q) {
+        for (const c of state.conversations.filter(c => c.agentId === a.id && (!q || c.title.toLowerCase().includes(q)))) {
+          const cd = document.createElement('div');
+          cd.className = 'conv' + (c.id === state.activeConvId ? ' active' : '');
+          cd.innerHTML = '<span class="t">💬 ' + esc(c.title) + '</span><button title="重命名">✎</button><button title="删除">🗑</button>';
+          cd.onclick = e => { if (e.target.tagName === 'BUTTON') return;
+            state.activeAgentId = a.id; state.activeConvId = c.id; save(); renderAll(); };
+          const [ren, del] = cd.querySelectorAll('button');
+          ren.onclick = () => promptModal('重命名对话', c.title, v => { c.title = v; save(); renderTree(); });
+          del.onclick = () => { state.conversations = state.conversations.filter(x => x.id !== c.id);
+            if (state.activeConvId === c.id) state.activeConvId = null; save(); renderAll(); };
+          gd.appendChild(cd);
+        }
+      }
+    }
+    tree.appendChild(gd);
+  }
+}
+
+function renderTop() {
+  const a = agent(); if (!a) return;
+  $('#agentTitle').textContent = a.emoji + ' ' + a.name + (conv() ? ' · ' + conv().title : '');
+  const sel = $('#providerSel');
+  sel.innerHTML = presets.map(p => '<option value="' + p.id + '"' + (p.id === a.providerId ? ' selected' : '') + '>' + esc(p.label) + '</option>').join('');
+  $('#modelInput').value = a.model;
+  const preset = presets.find(p => p.id === a.providerId);
+  $('#modelList').innerHTML = (preset ? preset.models : []).map(m => '<option value="' + esc(m) + '">').join('');
+}
+
+function bubbleEl(role, html, a) {
+  const d = document.createElement('div'); d.className = 'msg ' + role;
+  d.innerHTML = '<div class="avatar" style="background:' + (role === 'user' ? '#30d158' : esc(a ? a.color : '#0a84ff')) + '">' +
+    (role === 'user' ? '🧑' : esc(a ? a.emoji : '🤖')) + '</div><div class="bubble">' + html + '</div>';
+  d.querySelectorAll('.copy-btn').forEach(b => b.onclick = () => { navigator.clipboard.writeText(b.nextElementSibling.textContent); toast('已复制代码'); });
+  return d;
+}
+function renderMessages() {
+  const box = $('#messages'); box.innerHTML = '';
+  const c = conv(); const a = agent();
+  if (!c || !c.messages.length) {
+    box.innerHTML = '<div class="empty"><div class="big">' + esc(a.emoji) + '</div><h1>' + esc(a.name) + '</h1>' +
+      '<div>多模型 · 工具调用 · 分组管理。默认「免费助手」免 Key 直接下载就能聊；长期不限量装本地 Ollama，更强模型可免费领 Key（见设置）。</div>' +
+      '<div class="chips"><button>计算 (12+8)*3^2</button><button>现在几点？</button><button>帮我写一首关于秋天的短诗</button></div></div>';
+    box.querySelectorAll('.chips button').forEach(b => b.onclick = () => { $('#input').value = b.textContent; send(); });
+    return;
+  }
+  for (const m of c.messages) {
+    if (m.role === 'tool-note') { const d = document.createElement('div'); d.className = 'tool-note'; d.textContent = m.content; box.appendChild(d); }
+    else if (m.role === 'user' || m.role === 'assistant') box.appendChild(bubbleEl(m.role, md(m.content), a));
+    if (m.usage) { const u = document.createElement('div'); u.className = 'usage';
+      u.textContent = 'tokens: ' + JSON.stringify(m.usage); box.appendChild(u); }
+  }
+  box.scrollTop = box.scrollHeight;
+}
+function renderAll() { document.body.classList.toggle('dark', state.theme === 'dark'); renderTree(); renderTop(); renderMessages(); }
+
+function newConversation() {
+  const c = { id: uid(), agentId: agent().id, title: '新对话', messages: [], createdAt: Date.now() };
+  state.conversations.unshift(c); state.activeConvId = c.id; save(); renderAll(); $('#input').focus();
+  return c;
+}
+
+async function send() {
+  const text = $('#input').value.trim(); if (!text || streaming) return;
+  $('#input').value = '';
+  const a = agent();
+  let c = conv(); if (!c || c.agentId !== a.id) c = newConversation();
+  c.messages.push({ role: 'user', content: text });
+  if (c.title === '新对话') c.title = text.slice(0, 28);
+  renderAll();
+  const runId = uid();
+  const el = bubbleEl('assistant', '<em>思考中…</em>', a);
+  $('#messages').appendChild(el); $('#messages').scrollTop = $('#messages').scrollHeight;
+  streaming = { runId, convId: c.id, el, text: '' };
+  $('#sendBtn').hidden = true; $('#stopBtn').hidden = false;
+  const preset = presets.find(p => p.id === a.providerId);
+  const ps = state.providerSettings[a.providerId] || {};
+  await window.api.runChat({ runId, providerId: a.providerId, model: a.model,
+    baseUrl: ps.baseUrl || (preset && preset.baseUrl) || '', systemPrompt: a.systemPrompt,
+    history: c.messages.filter(m => m.role === 'user' || m.role === 'assistant').map(m => ({ role: m.role, content: m.content })),
+    temperature: a.temperature, toolsEnabled: a.toolsEnabled, maxIterations: state.maxIterations });
+}
+function finishStream(finalText, usage) {
+  if (!streaming) return;
+  const c = state.conversations.find(x => x.id === streaming.convId);
+  if (c) c.messages.push({ role: 'assistant', content: finalText, usage: usage || undefined });
+  streaming = null; $('#sendBtn').hidden = false; $('#stopBtn').hidden = true;
+  save(); renderAll();
+}
+window.api.onChatEvent(ev => {
+  if (!streaming || ev.runId !== streaming.runId) {
+    if (ev.type === 'approval') approvalModal(ev);
+    return;
+  }
+  if (ev.type === 'token') {
+    streaming.text += ev.text;
+    streaming.el.querySelector('.bubble').innerHTML = md(streaming.text);
+    $('#messages').scrollTop = $('#messages').scrollHeight;
+  } else if (ev.type === 'status') {
+    if (!streaming.text) streaming.el.querySelector('.bubble').innerHTML = '<em>' + esc(ev.message) + '</em>';
+  } else if (ev.type === 'tool_start') {
+    const d = document.createElement('div'); d.className = 'tool-note';
+    d.textContent = '🔧 调用工具 ' + ev.name + ' ' + JSON.stringify(ev.args);
+    $('#messages').insertBefore(d, streaming.el);
+    const c = conv(); if (c) c.messages.push({ role: 'tool-note', content: d.textContent });
+  } else if (ev.type === 'tool_end') {
+    const d = document.createElement('div'); d.className = 'tool-note';
+    d.textContent = '↩️ ' + ev.name + ' 结果：' + String(ev.result).slice(0, 300);
+    $('#messages').insertBefore(d, streaming.el);
+    const c = conv(); if (c) c.messages.push({ role: 'tool-note', content: d.textContent });
+  } else if (ev.type === 'approval') approvalModal(ev);
+  else if (ev.type === 'done') finishStream(ev.content || streaming.text, ev.usage);
+  else if (ev.type === 'error') finishStream((streaming.text ? streaming.text + '\n\n' : '') + '⚠️ ' + ev.message);
+});
+
+/* ---------- Modals ---------- */
+function openModal(title, bodyHtml) {
+  $('#modalTitle').textContent = title; $('#modalBody').innerHTML = bodyHtml; $('#modalBackdrop').hidden = false;
+}
+function closeModal() { $('#modalBackdrop').hidden = true; }
+$('#modalClose').onclick = closeModal;
+$('#modalBackdrop').addEventListener('click', e => { if (e.target.id === 'modalBackdrop') closeModal(); });
+
+function promptModal(title, value, onOk) {
+  openModal(title, '<div class="field"><input id="pmInput" value="' + esc(value) + '"></div>' +
+    '<div class="modal-actions"><button id="pmCancel">取消</button><button id="pmOk" class="primary">确定</button></div>');
+  $('#pmInput').focus(); $('#pmInput').select();
+  $('#pmCancel').onclick = closeModal;
+  $('#pmOk').onclick = () => { const v = $('#pmInput').value.trim(); if (v) { closeModal(); onOk(v); } };
+}
+function approvalModal(ev) {
+  openModal('⚠️ Agent 请求写入文件',
+    '<p class="note">Agent 想写入工作区文件 <strong>' + esc(ev.action.path) + '</strong>，内容预览：</p>' +
+    '<pre style="background:var(--code);padding:12px;border-radius:10px;overflow:auto">' + esc(ev.action.preview) + '</pre>' +
+    '<div class="modal-actions"><button id="apNo">拒绝</button><button id="apYes" class="primary">允许写入</button></div>');
+  $('#apNo').onclick = () => { window.api.answerApproval(ev.approvalId, false); closeModal(); };
+  $('#apYes').onclick = () => { window.api.answerApproval(ev.approvalId, true); closeModal(); };
+}
+function agentModal(existing) {
+  const a = existing || { name: '新 Agent', emoji: '✨', color: COLORS[state.agents.length % COLORS.length],
+    groupId: state.groups[0].id, systemPrompt: '你是一个乐于助人的中文 AI 助手。', providerId: 'pollinations',
+    model: 'openai-fast', temperature: 0.7, toolsEnabled: true };
+  openModal(existing ? '编辑 Agent' : '新建 Agent',
+    '<div class="row"><div class="field"><label>名称</label><input id="agName" value="' + esc(a.name) + '"></div>' +
+    '<div class="field"><label>头像 Emoji</label><input id="agEmoji" value="' + esc(a.emoji) + '"></div>' +
+    '<div class="field"><label>颜色</label><input id="agColor" type="color" value="' + esc(a.color) + '"></div></div>' +
+    '<div class="row"><div class="field"><label>分组</label><select id="agGroup">' +
+      state.groups.map(g => '<option value="' + g.id + '"' + (g.id === a.groupId ? ' selected' : '') + '>' + esc(g.name) + '</option>').join('') + '</select></div>' +
+    '<div class="field"><label>供应商</label><select id="agProvider">' +
+      presets.map(p => '<option value="' + p.id + '"' + (p.id === a.providerId ? ' selected' : '') + '>' + esc(p.label) + '</option>').join('') + '</select></div>' +
+    '<div class="field"><label>模型</label><input id="agModel" value="' + esc(a.model) + '"></div></div>' +
+    '<div class="row"><div class="field"><label>温度 <span id="agTempV">' + a.temperature + '</span></label>' +
+      '<input id="agTemp" type="range" min="0" max="2" step="0.1" value="' + a.temperature + '"></div>' +
+    '<div class="field"><label>工具调用</label><select id="agTools"><option value="1"' + (a.toolsEnabled ? ' selected' : '') + '>开启</option>' +
+      '<option value="0"' + (!a.toolsEnabled ? ' selected' : '') + '>关闭</option></select></div></div>' +
+    '<div class="field"><label>系统提示词 (人设)</label><textarea id="agPrompt" rows="4">' + esc(a.systemPrompt) + '</textarea></div>' +
+    '<div class="modal-actions"><button id="agCancel">取消</button><button id="agOk" class="primary">保存</button></div>');
+  $('#agTemp').oninput = e => $('#agTempV').textContent = e.target.value;
+  $('#agProvider').onchange = e => { const p = presets.find(x => x.id === e.target.value); if (p && p.models[0]) $('#agModel').value = p.models[0]; };
+  $('#agCancel').onclick = closeModal;
+  $('#agOk').onclick = () => {
+    Object.assign(a, { name: $('#agName').value.trim() || a.name, emoji: $('#agEmoji').value.trim() || '🤖',
+      color: $('#agColor').value, groupId: $('#agGroup').value, providerId: $('#agProvider').value,
+      model: $('#agModel').value.trim(), temperature: parseFloat($('#agTemp').value),
+      toolsEnabled: $('#agTools').value === '1', systemPrompt: $('#agPrompt').value });
+    if (!existing) { a.id = uid(); state.agents.push(a); state.activeAgentId = a.id; state.activeConvId = null; }
+    closeModal(); save(); renderAll();
+  };
+}
+async function settingsModal() {
+  keysInfo = await window.api.getKeys();
+  const ws = await window.api.workspacePath();
+  openModal('设置 / API Keys',
+    '<p class="note">Key 只保存在本机' + (keysInfo.encrypted ? '（已用系统钥匙串加密）' : '（⚠️ 当前系统无可用钥匙串，Key 以 base64 存于本机，请注意）') +
+    '，不会上传、不会进仓库。Agent 工作区：<code>' + esc(ws) + '</code></p>' +
+    '<p class="note">🆓 <strong>免费怎么用</strong>：<strong>免费通道（默认）</strong>免注册免 Key、下载直接聊，但限流（间隔约 45 秒、约 100 次/天、可能排队、无可用性保障）；<strong>Ollama 本地</strong>长期真正免费、离线不限量（装 Ollama + 下载小模型，下方有检测按钮）；想要更强模型再免费领 Key：<strong>Gemini</strong> 最强（免费档数据会被用于改进产品，敏感内容慎用）、<strong>Groq</strong> 最快、<strong>OpenRouter</strong> 免费模型最多。本应用不内置共享 Key（会被滥用封禁），免费通道走匿名额度。</p>' +
+    presets.filter(p => p.kind !== 'mock').map(p => {
+      const ps = state.providerSettings[p.id] || {};
+      return '<div class="provider-row"><strong>' + esc(p.label) + (p.free ? ' <span class="free-badge">免费</span>' : '') +
+        (p.keyUrl ? ' <a href="' + esc(p.keyUrl) + '" target="_blank" rel="noreferrer">免费领 Key ↗</a>' : '') + '</strong>' +
+        (p.noKey || p.id === 'ollama'
+          ? '<input data-key="' + p.id + '" type="text" placeholder="无需 Key" value="" disabled>'
+          : '<input data-key="' + p.id + '" type="password" placeholder="API Key" value="' + esc(keysInfo.keys[p.id] || '') + '">') +
+        '<input data-base="' + p.id + '" placeholder="Base URL" value="' + esc(ps.baseUrl || p.baseUrl) + '"></div>' +
+        (p.note ? '<p class="note provider-note">' + esc(p.note) + '</p>' : '') +
+        (p.id === 'ollama' ? '<p class="note provider-note"><button id="ollamaCheck" type="button">🔍 检测本地 Ollama</button> <span id="ollamaResult"></span></p>' : '');
+    }).join('') +
+    '<div class="row"><div class="field"><label>工具调用上限 (次/轮)</label><input id="setMax" type="number" min="1" max="20" value="' + state.maxIterations + '"></div></div>' +
+    '<div class="modal-actions"><button id="setExport">导出设置 (无 Key)</button><button id="setImport">导入设置</button>' +
+    '<button id="setCancel">取消</button><button id="setOk" class="primary">保存</button></div>');
+  const ocBtn = $('#ollamaCheck');
+  if (ocBtn) ocBtn.onclick = async () => {
+    const out = $('#ollamaResult'); out.textContent = '检测中…';
+    const base = (document.querySelector('[data-base="ollama"]') || {}).value || 'http://localhost:11434';
+    const r = await window.api.checkOllama(base.trim());
+    out.textContent = r.ok
+      ? (r.models.length ? '✅ 已连接，已下载模型：' + r.models.join('、') + '。在顶部选 Ollama 本地、模型填其中一个即可。'
+                         : '✅ Ollama 已运行，但还没下载模型。终端运行：ollama pull qwen2.5:1.5b')
+      : '❌ 未检测到 Ollama（' + r.error + '）。先到 ollama.com 安装并打开，再运行 ollama pull qwen2.5:1.5b，然后重新检测。';
+  };
+  $('#setCancel').onclick = closeModal;
+  $('#setExport').onclick = async () => {
+    const { groups, agents, providerSettings, maxIterations, theme } = state;
+    const p = await window.api.exportFile('greeagent-settings.json', JSON.stringify({ groups, agents, providerSettings, maxIterations, theme }, null, 2));
+    if (p) toast('已导出到 ' + p);
+  };
+  $('#setImport').onclick = () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json';
+    inp.onchange = async () => { try {
+      const data = JSON.parse(await inp.files[0].text());
+      if (data.agents && data.groups) { Object.assign(state, data); state.activeAgentId = state.agents[0].id; state.activeConvId = null;
+        save(); closeModal(); renderAll(); toast('设置已导入'); }
+    } catch { toast('导入失败：文件不是有效设置'); } };
+    inp.click();
+  };
+  $('#setOk').onclick = async () => {
+    const keys = {};
+    document.querySelectorAll('[data-key]').forEach(i => keys[i.dataset.key] = i.value.trim());
+    document.querySelectorAll('[data-base]').forEach(i => {
+      state.providerSettings[i.dataset.base] = { baseUrl: i.value.trim() };
+    });
+    state.maxIterations = Math.min(20, Math.max(1, parseInt($('#setMax').value) || 8));
+    await window.api.saveKeys(keys); await save(); closeModal(); toast('设置已保存');
+  };
+}
+
+/* ---------- Events ---------- */
+$('#sendBtn').onclick = send;
+$('#stopBtn').onclick = () => { if (streaming) window.api.stopChat(streaming.runId); };
+$('#input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+$('#newChatBtn').onclick = newConversation;
+$('#newAgentBtn').onclick = () => agentModal(null);
+$('#newGroupBtn').onclick = () => promptModal('新建分组', '新分组', v => { state.groups.push({ id: uid(), name: v }); save(); renderTree(); });
+$('#settingsBtn').onclick = settingsModal;
+$('#themeBtn').onclick = () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; save(); renderAll(); };
+$('#search').addEventListener('input', renderTree);
+$('#providerSel').onchange = e => { const a = agent(); a.providerId = e.target.value;
+  const p = presets.find(x => x.id === a.providerId); if (p && p.models[0]) a.model = p.models[0]; save(); renderAll(); };
+$('#modelInput').onchange = e => { agent().model = e.target.value.trim(); save(); renderTree(); };
+$('#exportBtn').onclick = async () => {
+  const c = conv(); if (!c) return toast('当前没有对话');
+  const mdText = '# ' + c.title + '\n\n' + c.messages.map(m =>
+    (m.role === 'user' ? '**🧑 我**' : m.role === 'assistant' ? '**' + agent().emoji + ' ' + agent().name + '**' : '> ' + m.content) +
+    (m.role === 'tool-note' ? '' : '\n\n' + m.content)).join('\n\n---\n\n');
+  const p = await window.api.exportFile(c.title.replace(/[\\/:*?"<>|]/g, '_') + '.md', mdText);
+  if (p) toast('已导出到 ' + p);
+};
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#search').focus(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); newConversation(); }
+  if (e.key === 'Escape') closeModal();
+});
+
+(async () => {
+  presets = await window.api.presets();
+  const saved = await window.api.getState();
+  if (saved && saved.agents && saved.agents.length) {
+    state = Object.assign(defaultState(), saved);
+    if (!state.freeChannelAdded && !state.agents.some(a => a.providerId === 'pollinations')) {
+      const fa = { id: uid(), groupId: state.groups[0].id, name: '免费助手（免Key直接用）', emoji: '🆓',
+        color: COLORS[5], systemPrompt: '你是 LilGree Agent 的免费助手，走免 Key 免费通道，回答简洁准确。免费通道两次请求需间隔约 45 秒、每天约 100 次；长期不限量可装本地 Ollama；更强模型可到设置里免费领 Gemini / Groq / OpenRouter 的 Key。',
+        providerId: 'pollinations', model: 'openai-fast', temperature: 0.7, toolsEnabled: false };
+      state.agents.unshift(fa); state.activeAgentId = fa.id; state.activeConvId = null;
+    }
+    state.freeChannelAdded = true; save();
+  }
+  renderAll();
+})();

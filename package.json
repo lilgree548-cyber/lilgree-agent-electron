@@ -1,0 +1,71 @@
+{
+  "author": "gree",
+  "build": {
+    "appId": "com.lilgree.agent",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "dmg": {
+      "title": "LilGree Agent ${version}"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "artifactName": "LilGree-Agent-${version}-macOS-${arch}.${ext}",
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "hardenedRuntime": false
+    },
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "oneClick": false
+    },
+    "productName": "LilGree Agent",
+    "win": {
+      "artifactName": "LilGree-Agent-${version}-Windows-${arch}.${ext}",
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "nsis"
+        }
+      ]
+    }
+  },
+  "description": "LilGree Agent — your own multi-model desktop AI agent with groups, tools and a practical harness",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "lilgree-agent",
+  "scripts": {
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer/app.js && node --check src/lib/harness.js && node --check src/lib/providers.js && node --check src/lib/tools.js",
+    "dist:mac": "DEBUG=electron-builder electron-builder --mac dmg --universal --publish never",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "icon": "python3 scripts/make-icon.py",
+    "start": "electron .",
+    "test": "node --test test/harness.test.js"
+  },
+  "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lilgree548-cyber/lilgree-agent-electron.git"
+  }
+}
