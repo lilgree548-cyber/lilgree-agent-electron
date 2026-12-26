@@ -312,3 +312,29 @@ body.dark .agent.active{background:color-mix(in srgb,var(--agent-tint,#8e8e93) 2
   box-shadow:0 2px 12px color-mix(in srgb,var(--agent-tint,#8e8e93) 34%,transparent)}
 body.compact .agent{padding:5px 10px 5px 6px;margin:4px 2px}
 .agent .avatar{box-shadow:0 2px 7px color-mix(in srgb,var(--agent-tint,#8e8e93) 38%,transparent)}
+
+/* Single download button -> version choice popover (web + desktop sidebar) */
+.download-wrap{position:relative}
+.download-btn{width:100%;display:flex;align-items:center;gap:9px;padding:11px 14px;border-radius:999px;
+  border:1px solid color-mix(in srgb,var(--accent) 34%,transparent);font-weight:650;
+  background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 15%,transparent),color-mix(in srgb,var(--accent) 5%,transparent));
+  box-shadow:0 1px 2px rgba(28,28,40,.05)}
+.download-btn:hover{border-color:color-mix(in srgb,var(--accent) 55%,transparent);
+  box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 20%,transparent)}
+.download-btn svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--accent);stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.download-btn .download-chev{margin-left:auto;color:var(--muted);font-size:17px;line-height:1;transition:transform .18s ease}
+.download-btn[aria-expanded="true"] .download-chev{transform:rotate(90deg)}
+.download-menu{position:absolute;left:0;right:0;bottom:calc(100% + 9px);z-index:45;display:flex;flex-direction:column;
+  gap:2px;padding:7px;border-radius:18px;background:var(--card);border:1px solid var(--border);
+  box-shadow:var(--shadow-lg);animation:rise .16s ease}
+.download-menu[hidden]{display:none}
+.download-menu a{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:13px;
+  color:var(--text);text-decoration:none;transition:background .14s}
+.download-menu a:hover{background:rgba(127,127,127,.11)}
+.download-menu a:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(127,127,127,.22)}
+.download-menu .dl-ico{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:11px;
+  background:rgba(127,127,127,.11);font-size:17px}
+.download-menu strong{display:block;font-size:13.5px;line-height:1.25}
+.download-menu small{display:block;color:var(--muted);font-size:11.5px;line-height:1.35}
+.download-sep{height:1px;background:var(--border);margin:5px 8px}
+body.compact .download-btn{padding:8px 12px}

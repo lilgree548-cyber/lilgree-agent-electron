@@ -599,6 +599,14 @@ $('#uploadFileBtn').onclick = () => { closeAttachMenu(); $('#fileInput').click()
 $('#uploadImageBtn').onclick = () => { closeAttachMenu(); $('#imageInput').click(); };
 document.addEventListener('click', e => { if (!attachMenu.hidden && !e.target.closest('.attach-wrap')) closeAttachMenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAttachMenu(); });
+/* Single download button: click opens Windows/macOS/release/GitHub choices */
+const downloadMenu = $('#downloadMenu');
+function closeDownloadMenu() { downloadMenu.hidden = true; $('#downloadBtn').setAttribute('aria-expanded', 'false'); }
+$('#downloadBtn').onclick = e => { e.stopPropagation(); const open = downloadMenu.hidden;
+  downloadMenu.hidden = !open; $('#downloadBtn').setAttribute('aria-expanded', String(open)); };
+downloadMenu.addEventListener('click', () => closeDownloadMenu());
+document.addEventListener('click', e => { if (!downloadMenu.hidden && !e.target.closest('.download-wrap')) closeDownloadMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDownloadMenu(); });
 for (const id of ['#fileInput', '#imageInput'])
   $(id).addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
 $('#input').addEventListener('paste', e => {
